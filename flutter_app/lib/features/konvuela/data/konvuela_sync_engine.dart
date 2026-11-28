@@ -22,16 +22,17 @@ abstract class KonvuelaSyncTransport {
 }
 
 class SupabaseCreateSyncTransport implements KonvuelaSyncTransport {
-  const SupabaseCreateSyncTransport(this.client);
+  const SupabaseCreateSyncTransport(this.client, {required this.expectedUserId});
 
   final SupabaseClient client;
+  final String expectedUserId;
 
   @override
   Future<CreateSyncAcknowledgement> sendCreate(
     Map<String, dynamic> event,
   ) async {
-    if (client.auth.currentUser == null) {
-      throw StateError('An authenticated session is required');
+    if (client.auth.currentUser?.id != expectedUserId) {
+      throw StateError('Authenticated account no longer matches the local store');
     }
     final payload = event['payload'];
     if (payload is! Map ||
@@ -47,6 +48,11 @@ class SupabaseCreateSyncTransport implements KonvuelaSyncTransport {
         'p_payload': Map<String, dynamic>.from(payload),
       },
     );
+    // Never acknowledge an upload after an account switch. The server is
+    // responsible for enforcing auth.uid() and ownership independently.
+    if (client.auth.currentUser?.id != expectedUserId) {
+      throw StateError('Account changed during synchronization');
+    }
     if (result is! Map ||
         result['server_id'] is! String ||
         result['replayed'] is! bool) {
