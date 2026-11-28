@@ -223,23 +223,8 @@ class LocalKonvuelaStore {
     final description = row['description'];
     final created = row['created_at'];
     if (id is! String ||
-        !RegExp(r'^[0-9a-fA-F-]{36}
-  Future<void> cacheTemplates(List<Map<String, dynamic>> templates) async {
-    await _db.transaction((txn) async {
-      for (final row in templates) {
-        final code = row['code'];
-        if (code is! String || code.isEmpty) continue;
-        await _templates.record(code).put(txn, row);
-      }
-    });
-  }
-
-  Future<List<Map<String, dynamic>>> cachedTemplates() async {
-    final snapshots = await _templates.find(_db);
-    return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
-  }
-}
-).hasMatch(id) ||
+        id.length != 36 ||
+        RegExp(r'[^0-9a-fA-F-]').hasMatch(id) ||
         title is! String ||
         title.trim().isEmpty ||
         title.length > 200 ||
