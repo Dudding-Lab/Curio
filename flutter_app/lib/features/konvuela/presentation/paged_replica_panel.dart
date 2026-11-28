@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../data/local_konvuela_store.dart';
 import '../data/paged_personal_pull.dart';
 import '../data/paged_personal_replica.dart';
+import '../data/personal_change_feed.dart';
 
 class _ReplicaDashboard {
   const _ReplicaDashboard({
@@ -13,6 +14,7 @@ class _ReplicaDashboard {
     required this.collectionProgress,
     required this.conflicts,
     required this.deleted,
+    required this.changeProgress,
   });
 
   final int items;
@@ -21,6 +23,7 @@ class _ReplicaDashboard {
   final PersonalReplicaProgress collectionProgress;
   final int conflicts;
   final int deleted;
+  final PersonalChangeProgress changeProgress;
 }
 
 /// Deliberately behind KONVUELA_PAGED_PULL_ENABLED, default false.
@@ -65,6 +68,7 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
       itemProgress: await replica.progress('item'),
       collectionProgress: await replica.progress('collection'),
       conflicts: conflicts.length,
+      changeProgress: await PersonalChangeReplica(widget.localStore).progress(),
       deleted: allItems.length + allCollections.length -
           items.length - collections.length,
     );
@@ -107,6 +111,45 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
     }
   }
 
+  /// Only accessible in an explicitly staged build where BOTH the paged
+  /// bootstrap RPC and the private change-feed RPC have been deployed.
+  Future<void> _pullChanges() async {
+    final client = Supabase.instance.client;
+    if (_downloading || client.auth.currentUser?.id != widget.userId) {
+      return;
+    }
+    setState(() => _downloading = true);
+    try {
+      final report = await PersonalChangePullEngine(
+        replica: PersonalChangeReplica(widget.localStore),
+        transport: SupabasePersonalChangeTransport(
+          client: client,
+          expectedUserId: widget.userId,
+        ),
+        accountIsCurrent: () => client.auth.currentUser?.id == widget.userId,
+      ).poll();
+      if (!mounted || client.auth.currentUser?.id != widget.userId) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Privater Änderungsabgleich: '
+            '${report.eventsApplied} Ereignisse in '
+            '${report.pages} Seite(n); Stand ${report.cursor}.'),
+      ));
+    } catch (_) {
+      if (!mounted || client.auth.currentUser?.id != widget.userId) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Änderungsabgleich unterbrochen. Der bereits '
+            'bestätigte Fortsetzungspunkt bleibt erhalten.'),
+      ));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _downloading = false;
+          _dashboard = _read();
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Card(
         child: Padding(
@@ -136,6 +179,10 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
                           '${data.deleted} Löschmarkierungen.'),
                       Text('Mögliche Konflikte: ${data.conflicts} '
                           '(keine automatische Überschreibung).'),
+                      Text('Privater Änderungsstand: '
+                          '${data.changeProgress.afterSeq}'
+                          '${data.changeProgress.active ? ' (inkrementell)' : ' (noch nicht initialisiert)'}.'),
+
                       Text('Objekte: ${data.itemProgress.complete ? 'Seiten vollständig' : 'Abruf offen'}; '
                           'Sammlungen: ${data.collectionProgress.complete ? 'Seiten vollständig' : 'Abruf offen'}.'),
                     ],
@@ -143,13 +190,27 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
                 },
               ),
               const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: _downloading ? null : _pull,
-                icon: const Icon(Icons.cloud_download_outlined),
-                label: Text(_downloading
-                    ? 'Cloud-Seiten werden geladen ...'
-                    : 'Private Cloud-Daten abrufen'),
+              FutureBuilder<_ReplicaDashboard>(
+                future: _dashboard,
+                builder: (context, snapshot) => FilledButton.icon(
+                  onPressed: _downloading ||
+                          snapshot.data?.changeProgress.active == true
+                      ? null
+                      : _pull,
+                  icon: const Icon(Icons.cloud_download_outlined),
+                  label: const Text('Private Cloud-Erstkopie laden'),
+                ),
               ),
+              if (const bool.fromEnvironment(
+                  'KONVUELA_CHANGE_FEED_ENABLED', defaultValue: false))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: OutlinedButton.icon(
+                    onPressed: _downloading ? null : _pullChanges,
+                    icon: const Icon(Icons.sync),
+                    label: const Text('Neue private Änderungen abrufen'),
+                  ),
+                ),
               const SizedBox(height: 6),
               const Text('Diese Funktion benötigt die separat geprüfte '
                   'Supabase-Schnittstelle. Der globale Konvuela-Katalog '
