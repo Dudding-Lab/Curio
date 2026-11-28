@@ -17,6 +17,11 @@ class LocalKonvuelaStore {
   static final _collections = stringMapStoreFactory.store('personal_collections');
   static final _outbox = stringMapStoreFactory.store('sync_outbox');
   static final _templates = stringMapStoreFactory.store('template_snapshots');
+  // Read-only, limited cloud previews. Never merge these stores into the
+  // offline user's editable personal records or pending sync outbox.
+  static final _cloudItems = stringMapStoreFactory.store('cloud_item_previews');
+  static final _cloudCollections =
+      stringMapStoreFactory.store('cloud_collection_previews');
 
   static Future<LocalKonvuelaStore> openForUser(String userId) async {
     if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(userId)) {
@@ -176,6 +181,139 @@ class LocalKonvuelaStore {
         'last_attempt_at': DateTime.now().toUtc().toIso8601String(),
       });
     });
+  }
+
+  /// Caches the first server page of authenticated, private records only.
+  /// The current RPCs return at most 100 rows with summary fields.
+  ///
+  /// This is explicitly NOT a complete sync: absent rows can mean truncation
+  /// or deletion, so this cache never prunes entries or modifies local edits.
+  Future<void> cacheCloudPreview({
+    required List<Map<String, dynamic>> items,
+    required List<Map<String, dynamic>> collections,
+  }) async {
+    if (items.length > 100 || collections.length > 100) {
+      throw const FormatException('Unexpected cloud preview page size');
+    }
+    final timestamp = DateTime.now().toUtc().toIso8601String();
+    final preparedItems = items.map(
+      (row) => _validatedCloudSummary(row, timestamp),
+    ).toList();
+    final preparedCollections = collections.map(
+      (row) => _validatedCloudSummary(row, timestamp),
+    ).toList();
+    await _db.transaction((txn) async {
+      for (final entry in preparedItems) {
+        await _cloudItems.record(entry['server_id']! as String).put(txn, entry);
+      }
+      for (final entry in preparedCollections) {
+        await _cloudCollections
+            .record(entry['server_id']! as String)
+            .put(txn, entry);
+      }
+    });
+  }
+
+  static Map<String, Object?> _validatedCloudSummary(
+    Map<String, dynamic> row,
+    String cachedAt,
+  ) {
+    final id = row['id'];
+    final title = row['title'];
+    final description = row['description'];
+    final created = row['created_at'];
+    if (id is! String ||
+        !RegExp(r'^[0-9a-fA-F-]{36}
+  Future<void> cacheTemplates(List<Map<String, dynamic>> templates) async {
+    await _db.transaction((txn) async {
+      for (final row in templates) {
+        final code = row['code'];
+        if (code is! String || code.isEmpty) continue;
+        await _templates.record(code).put(txn, row);
+      }
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> cachedTemplates() async {
+    final snapshots = await _templates.find(_db);
+    return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
+  }
+}
+).hasMatch(id) ||
+        title is! String ||
+        title.trim().isEmpty ||
+        title.length > 200 ||
+        (description != null &&
+            (description is! String || description.length > 5000)) ||
+        (created != null && created is! String)) {
+      throw const FormatException('Invalid private cloud preview row');
+    }
+    return <String, Object?>{
+      'server_id': id,
+      'title': title,
+      'description': description ?? '',
+      'created_at': created,
+      'cached_at': cachedAt,
+      'read_only': true,
+    };
+  }
+
+  Future<List<Map<String, dynamic>>> cachedCloudItems() async {
+    final records = await _cloudItems.find(
+      _db,
+      finder: Finder(sortOrders: [SortOrder('created_at', false)]),
+    );
+    return records.map((r) => Map<String, dynamic>.from(r.value)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> cachedCloudCollections() async {
+    final records = await _cloudCollections.find(
+      _db,
+      finder: Finder(sortOrders: [SortOrder('created_at', false)]),
+    );
+    return records.map((r) => Map<String, dynamic>.from(r.value)).toList();
+  }
+
+  /// Only known, already-uploaded local records are compared. Remote RPCs
+  /// currently omit detailed attributes, so this detects TITLE/DESCRIPTION
+  /// discrepancies, not full editing conflicts. It never overwrites data.
+  Future<List<Map<String, String>>> potentialCloudConflicts() async {
+    final conflicts = <Map<String, String>>[];
+    final cloudItems = await cachedCloudItems();
+    final cloudCollections = await cachedCloudCollections();
+    final localItems = await listItems();
+    final localCollections = await listCollections();
+
+    void compare(
+      String kind,
+      List<Map<String, dynamic>> local,
+      List<Map<String, dynamic>> cloud,
+    ) {
+      final byServerId = <String, Map<String, dynamic>>{
+        for (final row in cloud)
+          if (row['server_id'] is String)
+            row['server_id'] as String: row,
+      };
+      for (final row in local) {
+        if (row['sync_state'] != 'synced') continue;
+        final serverId = row['server_id'];
+        final remote = byServerId[serverId];
+        if (serverId is! String || remote == null) continue;
+        if (row['title'] != remote['title'] ||
+            row['description'] != remote['description']) {
+          conflicts.add({
+            'kind': kind,
+            'local_id': row['id'] as String,
+            'server_id': serverId,
+            'last_seen_at': remote['cached_at'] as String? ?? '',
+          });
+        }
+      }
+    }
+
+    compare('item', localItems, cloudItems);
+    compare('collection', localCollections, cloudCollections);
+    return conflicts;
   }
 
   /// Retain template definitions for offline use; no global catalog is cached.
