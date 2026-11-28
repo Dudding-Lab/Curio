@@ -270,7 +270,7 @@ class OfflineVerifiedItemEdits {
     required bool keepLocal,
   }) async {
     if (!_uuid(serverId)) throw ArgumentError.value(serverId, 'serverId');
-    if (keepLocal && !_digest(expectedCloudRevision)) {
+    if (!_digest(expectedCloudRevision)) {
       throw const FormatException('A current cloud revision is required');
     }
 
