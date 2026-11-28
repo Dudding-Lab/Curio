@@ -4,33 +4,41 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/konvuela_repository.dart';
 import '../data/local_konvuela_store.dart';
+import '../data/konvuela_sync_engine.dart';
 import 'item_capture_screen.dart';
 
 final konvuelaRepositoryProvider = Provider<KonvuelaRepository>(
   (ref) => KonvuelaRepository(Supabase.instance.client),
 );
 
-final localKonvuelaStoreProvider = FutureProvider<LocalKonvuelaStore>((ref) async {
-  final userId = Supabase.instance.client.auth.currentUser?.id;
-  if (userId == null) throw StateError('Authentication required');
-  return LocalKonvuelaStore.openForUser(userId);
-});
+// The database provider is keyed by authenticated user to prevent switching
+// accounts from accidentally reusing another user's local store.
+final localKonvuelaStoreProvider =
+    FutureProvider.family<LocalKonvuelaStore, String>(
+  (ref, userId) => LocalKonvuelaStore.openForUser(userId),
+);
 
 final localPersonalItemsProvider =
-    FutureProvider.autoDispose<List<Map<String, dynamic>>>(
-  (ref) async {
-    final store = await ref.watch(localKonvuelaStoreProvider.future);
+    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>(
+  (ref, userId) async {
+    final store = await ref.watch(localKonvuelaStoreProvider(userId).future);
     return store.listItems();
   },
 );
 
 final localPersonalCollectionsProvider =
-    FutureProvider.autoDispose<List<Map<String, dynamic>>>(
-  (ref) async {
-    final store = await ref.watch(localKonvuelaStoreProvider.future);
+    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>(
+  (ref, userId) async {
+    final store = await ref.watch(localKonvuelaStoreProvider(userId).future);
     return store.listCollections();
   },
 );
+
+final pendingSyncCountProvider =
+    FutureProvider.autoDispose.family<int, String>((ref, userId) async {
+  final store = await ref.watch(localKonvuelaStoreProvider(userId).future);
+  return (await store.pendingOperations()).length;
+});
 
 final personalCollectionsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>(
@@ -71,9 +79,15 @@ class KonvuelaHomeScreen extends ConsumerWidget {
         ),
       );
       if (name == null || name.isEmpty) return;
-      final store = await ref.read(localKonvuelaStoreProvider.future);
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      if (userId == null) throw StateError('Bitte erneut anmelden');
+      final store = await ref.read(localKonvuelaStoreProvider(userId).future);
+      if (Supabase.instance.client.auth.currentUser?.id != userId) {
+        throw StateError('Konto während Speicherung gewechselt');
+      }
       await store.saveCollection(title: name);
-      ref.invalidate(localPersonalCollectionsProvider);
+      ref.invalidate(localPersonalCollectionsProvider(userId));
+      ref.invalidate(pendingSyncCountProvider(userId));
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -86,8 +100,14 @@ class KonvuelaHomeScreen extends ConsumerWidget {
   }
 
   Future<void> _addItem(BuildContext context, WidgetRef ref) async {
-    final localStore = await ref.read(localKonvuelaStoreProvider.future);
-    if (!context.mounted) return;
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+    final localStore =
+        await ref.read(localKonvuelaStoreProvider(userId).future);
+    if (!context.mounted ||
+        Supabase.instance.client.auth.currentUser?.id != userId) {
+      return;
+    }
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => ItemCaptureScreen(
@@ -98,21 +118,68 @@ class KonvuelaHomeScreen extends ConsumerWidget {
     );
     if (saved == true) {
       ref.invalidate(personalItemsProvider);
-      ref.invalidate(localPersonalItemsProvider);
+      ref.invalidate(localPersonalItemsProvider(userId));
+      ref.invalidate(pendingSyncCountProvider(userId));
     }
+  }
+
+  Future<void> _syncNow(
+    BuildContext context,
+    WidgetRef ref,
+    String userId,
+  ) async {
+    // This method is reachable only in builds with the explicit release flag.
+    if (Supabase.instance.client.auth.currentUser?.id != userId) return;
+    final store = await ref.read(localKonvuelaStoreProvider(userId).future);
+    final report = await KonvuelaSyncEngine(
+      store: store,
+      transport: SupabaseCreateSyncTransport(Supabase.instance.client),
+    ).flushPending();
+    if (!context.mounted ||
+        Supabase.instance.client.auth.currentUser?.id != userId) {
+      return;
+    }
+    ref.invalidate(localPersonalItemsProvider(userId));
+    ref.invalidate(localPersonalCollectionsProvider(userId));
+    ref.invalidate(pendingSyncCountProvider(userId));
+    ref.invalidate(personalItemsProvider);
+    ref.invalidate(personalCollectionsProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(
+        '${report.synchronized} synchronisiert, '
+        '${report.remaining} ausstehend'
+        '${report.failed > 0 ? ' (Übertragung unterbrochen)' : ''}.',
+      )),
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) {
+      return const Scaffold(
+        body: Center(child: Text('Bitte erneut anmelden.')),
+      );
+    }
     final collections = ref.watch(personalCollectionsProvider);
-    final localCollections = ref.watch(localPersonalCollectionsProvider);
+    final localCollections = ref.watch(localPersonalCollectionsProvider(userId));
     final items = ref.watch(personalItemsProvider);
-    final localItems = ref.watch(localPersonalItemsProvider);
+    final localItems = ref.watch(localPersonalItemsProvider(userId));
+    final pendingCount = ref.watch(pendingSyncCountProvider(userId));
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Konvuela – Persönlicher Bereich'),
         actions: [
+          // Deliberately off by default. The new RPC exists only as a
+          // migration proposal pending backup, review and server deployment.
+          if (const bool.fromEnvironment('KONVUELA_SYNC_ENABLED',
+              defaultValue: false))
+            IconButton(
+              tooltip: 'Ausstehende Änderungen synchronisieren',
+              icon: const Icon(Icons.cloud_upload_outlined),
+              onPressed: () => _syncNow(context, ref, userId),
+            ),
           IconButton(
             tooltip: 'Neues Objekt erfassen',
             icon: const Icon(Icons.add_box_outlined),
@@ -122,9 +189,10 @@ class KonvuelaHomeScreen extends ConsumerWidget {
             tooltip: 'Aktualisieren',
             onPressed: () {
               ref.invalidate(personalCollectionsProvider);
-              ref.invalidate(localPersonalCollectionsProvider);
+              ref.invalidate(localPersonalCollectionsProvider(userId));
               ref.invalidate(personalItemsProvider);
-              ref.invalidate(localPersonalItemsProvider);
+              ref.invalidate(localPersonalItemsProvider(userId));
+              ref.invalidate(pendingSyncCountProvider(userId));
             },
             icon: const Icon(Icons.refresh),
           ),
@@ -133,6 +201,20 @@ class KonvuelaHomeScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          pendingCount.when(
+            data: (count) => ListTile(
+              leading: const Icon(Icons.cloud_upload_outlined),
+              title: Text('$count Änderung(en) warten auf Cloud-Abgleich'),
+              subtitle: const Text(
+                'Synchronisierung wird erst nach den Server-Sicherheitstests aktiviert.',
+              ),
+            ),
+            loading: () => const LinearProgressIndicator(),
+            error: (e, _) => const ListTile(
+              title: Text('Synchronisierungsstatus nicht verfügbar'),
+            ),
+          ),
+          const Divider(),
           Text('Lokale Sammlungen',
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
@@ -142,7 +224,9 @@ class KonvuelaHomeScreen extends ConsumerWidget {
                 : Column(children: rows.map((row) => ListTile(
                     leading: const Icon(Icons.folder_copy_outlined),
                     title: Text(row['title']?.toString() ?? 'Unbenannt'),
-                    subtitle: const Text('Lokal gesichert – Cloud-Abgleich ausstehend'),
+                    subtitle: Text(row['sync_state'] == 'synced'
+                        ? 'Mit der Cloud synchronisiert'
+                        : 'Lokal gesichert – Cloud-Abgleich ausstehend'),
                   )).toList()),
             loading: () => const LinearProgressIndicator(),
             error: (e, _) => ListTile(
