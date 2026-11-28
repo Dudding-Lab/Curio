@@ -56,6 +56,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/proposed_migrations/20261128160000_konvuela_idempotent_offline_create.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/proposed_migrations/20261128170000_konvuela_paged_personal_read.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/proposed_migrations/20261128180000_konvuela_private_change_feed.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/proposed_migrations/20261128190000_konvuela_catalog_save_verification_gate.sql
       - name: Test two-user ownership, duplicate retries, pagination, tombstones and rollback
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/sync_sql_contract_test.sql
       - name: Test concurrent transaction ordering and concurrent replay
