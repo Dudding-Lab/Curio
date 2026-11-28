@@ -7,6 +7,7 @@ import '../data/local_konvuela_store.dart';
 import '../data/konvuela_sync_engine.dart';
 import '../data/cloud_preview_service.dart';
 import 'item_capture_screen.dart';
+import 'paged_replica_panel.dart';
 
 final konvuelaRepositoryProvider = Provider<KonvuelaRepository>(
   (ref) => KonvuelaRepository(Supabase.instance.client),
@@ -249,6 +250,21 @@ class KonvuelaHomeScreen extends ConsumerWidget {
               subtitle: Text(e.toString()),
             ),
           ),
+          // The new server endpoint is a STAGED PROPOSAL ONLY. Keep this
+          // guarded until it passes backup, staging and two-user tests.
+          if (const bool.fromEnvironment('KONVUELA_PAGED_PULL_ENABLED',
+              defaultValue: false))
+            ref.watch(localKonvuelaStoreProvider(userId)).when(
+              data: (store) => PagedReplicaPanel(
+                key: ValueKey(userId),
+                userId: userId,
+                localStore: store,
+              ),
+              loading: () => const LinearProgressIndicator(),
+              error: (error, _) => const ListTile(
+                title: Text('Privater Cloud-Abgleich nicht verfügbar'),
+              ),
+            ),
           const Divider(),
           Text('Lokale Sammlungen',
               style: Theme.of(context).textTheme.titleLarge),
