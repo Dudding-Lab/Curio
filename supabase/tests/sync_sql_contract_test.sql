@@ -247,6 +247,55 @@ end;
 $test$;
 reset role;
 
+-- Product requirement: the user's Save verifies accepted facts.
+-- Subsequent background changes must NOT silently re-verify a catalog item.
+-- The staged trigger migration (19000) still performs deletion cleanup.
+do $verification_guard$
+declare
+  v_id uuid := '00000000-0000-4000-8000-000000000003';
+  v_confirmed timestamptz;
+  v_confirmed_version timestamptz;
+  v_later timestamptz := clock_timestamp()+interval '2 seconds';
+begin
+  select confirmed_at,confirmed_item_updated_at
+    into v_confirmed,v_confirmed_version
+  from kovunela_catalog.contribution_queue where item_id=v_id;
+  if v_confirmed is null then
+    raise exception 'FAIL: synthetic initial Save did not enqueue';
+  end if;
+
+  update kovunela.items set
+    title = 'Unverified background mutation',
+    updated_at = v_later
+  where id=v_id;
+
+  if not exists (
+    select 1 from kovunela_catalog.contribution_queue q
+    where q.item_id=v_id
+      and q.confirmed_at=v_confirmed
+      and q.confirmed_item_updated_at=v_confirmed_version
+      and q.confirmed_item_updated_at is distinct from v_later
+  ) then
+    raise exception 'FAIL: background update silently reverified candidate';
+  end if;
+
+  -- A soft deletion followed by a background restore must stay unconfirmed.
+  update kovunela.items set deleted_at=now()
+    where id='00000000-0000-4000-8000-000000000005';
+  if exists (select 1 from kovunela_catalog.contribution_queue
+    where item_id='00000000-0000-4000-8000-000000000005') then
+    raise exception 'FAIL: soft-deleted candidate remains queued';
+  end if;
+
+  update kovunela.items set deleted_at=null
+    where id='00000000-0000-4000-8000-000000000005';
+  if exists (select 1 from kovunela_catalog.contribution_queue
+    where item_id='00000000-0000-4000-8000-000000000005') then
+    raise exception 'FAIL: background restore silently reverified item';
+  end if;
+end;
+$verification_guard$;
+
 -- Explicit soft-delete and hard-delete operations both appear in the feed.
 update kovunela.items set deleted_at=now()
 where id='00000000-0000-4000-8000-000000000001';
