@@ -40,6 +40,37 @@ class KonvuelaRepository {
     return response;
   }
 
+  /// Save accepted template fields as user-verified item metadata.
+  /// The remote database's catalog staging hook is triggered on save;
+  /// a queued candidate is not yet a publicly approved catalog fact.
+  Future<String> createStandardItem({
+    required String standardCode,
+    required String title,
+    String description = '',
+    required Map<String, dynamic> attributes,
+  }) async {
+    final cleaned = title.trim();
+    if (cleaned.isEmpty || cleaned.length > 200) {
+      throw ArgumentError.value(title, 'title', 'Enter an item title (1-200 characters)');
+    }
+    if (description.length > 5000) {
+      throw ArgumentError.value(description, 'description', 'Maximum 5000 characters');
+    }
+    final response = await _client.rpc(
+      'kv_create_standard_personal_item',
+      params: {
+        'p_standard_code': standardCode,
+        'p_title': cleaned,
+        'p_description': description,
+        'p_attributes': attributes,
+      },
+    );
+    if (response is! String || response.isEmpty) {
+      throw StateError('Unexpected standard item creation response');
+    }
+    return response;
+  }
+
   Future<String> createItem(String title, {String description = ''}) async {
     final cleaned = title.trim();
     if (cleaned.isEmpty || cleaned.length > 200) {
