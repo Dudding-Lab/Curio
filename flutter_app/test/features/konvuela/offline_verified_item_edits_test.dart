@@ -381,6 +381,36 @@ void main() {
     await db.close();
   });
 
+  test('definite conflict still requires a post-conflict fresh cloud copy',
+      () async {
+    final db = await databaseFactoryMemory.openDatabase('edit-stale-cloud');
+    final store = LocalKonvuelaStore(db);
+    await cacheCloudItem(store);
+    final edits = OfflineVerifiedItemEdits(store);
+    await edits.save(
+      serverId: serverId, title: 'Lokale Variante',
+      description: 'Geschützt', attributes: {},
+    );
+    await VerifiedItemEditSyncEngine(
+      store: store, edits: edits,
+      transport: FakeVerifiedEditTransport()..staleConflict = true,
+    ).flushPending();
+
+    // A cached page downloaded before the server rejection cannot be used
+    // to choose either version, even with explicit user confirmation.
+    await expectLater(
+      edits.resolveDefiniteConflict(
+        serverId: serverId,
+        expectedCloudRevision: oldRevision,
+        keepLocal: false,
+      ),
+      throwsStateError,
+    );
+    expect(await edits.queuedEdits(), hasLength(1));
+    expect(await edits.archivedEdits(), isEmpty);
+    await db.close();
+  });
+
   test('cannot discard a possibly transmitted dependent edit', () async {
     final db = await databaseFactoryMemory.openDatabase('edit-choice-uncertain-ack');
     final store = LocalKonvuelaStore(db);
