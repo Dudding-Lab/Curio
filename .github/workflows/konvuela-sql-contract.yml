@@ -66,3 +66,9 @@ jobs:
         run: bash supabase/tests/sync_concurrency_contract_test.sh
       - name: Test concurrent verified edits and atomic failure rollback
         run: bash supabase/tests/verified_item_edit_concurrency_test.sh
+      - name: Stage idempotent verified item edit RPC after baseline tests
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed_migrations/20261128210000_konvuela_idempotent_verified_item_edit.sql
+      - name: Verify lost-response replay, ownership and content preconditions
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/idempotent_verified_edit_contract_test.sql
+      - name: Verify concurrent same-event edit retry
+        run: bash supabase/tests/idempotent_verified_edit_concurrency_test.sh
