@@ -21,6 +21,7 @@ class _ReplicaDashboard {
     required this.editableItems,
     required this.localEdits,
     required this.review,
+    required this.archive,
   });
 
   final int items;
@@ -33,6 +34,7 @@ class _ReplicaDashboard {
   final List<Map<String, dynamic>> editableItems;
   final List<Map<String, dynamic>> localEdits;
   final List<Map<String, dynamic>> review;
+  final List<Map<String, dynamic>> archive;
 }
 
 /// Deliberately behind KONVUELA_PAGED_PULL_ENABLED, default false.
@@ -75,6 +77,7 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
     final editableItems = await editStore.editableCloudItems();
     final localEdits = await editStore.localEdits();
     final review = await editStore.reviewRequired();
+    final archive = await editStore.archivedEdits();
     return _ReplicaDashboard(
       items: items.length,
       collections: collections.length,
@@ -84,6 +87,7 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
       editableItems: editableItems,
       localEdits: localEdits,
       review: review,
+      archive: archive,
       changeProgress: await PersonalChangeReplica(widget.localStore).progress(),
       deleted: allItems.length + allCollections.length -
           items.length - collections.length,
@@ -185,6 +189,101 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
     }
   }
 
+  Future<void> _resolveReview(
+    Map<String, dynamic> review, {
+    required bool keepLocal,
+  }) async {
+    final serverId = review['server_id'];
+    final remote = review['remote'];
+    if (serverId is! String || remote is! Map ||
+        remote['revision_token'] is! String ||
+        Supabase.instance.client.auth.currentUser?.id != widget.userId) {
+      return;
+    }
+
+    final decision = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(keepLocal
+            ? 'Eigene Fassung beibehalten?'
+            : 'Cloud-Fassung übernehmen?'),
+        content: Text(keepLocal
+            ? 'Ein neuer lokaler Synchronisierungsauftrag wird gegen '
+                'den angezeigten Cloud-Versionsstand erstellt. Der Server '
+                'prüft beim späteren Upload erneut, ob dieser noch aktuell ist. '
+                'Die vorherige Fassung wird archiviert.'
+            : 'Die aktuell wartenden lokalen Bearbeitungen werden aus der '
+                'Warteschlange entfernt. Ihre Inhalte bleiben im lokalen '
+                'Änderungsarchiv erhalten. Es wird kein Upload ausgeführt.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Entscheidung bestätigen'),
+          ),
+        ],
+      ),
+    );
+    if (decision != true ||
+        Supabase.instance.client.auth.currentUser?.id != widget.userId) {
+      return;
+    }
+    try {
+      await OfflineVerifiedItemEdits(widget.localStore)
+          .resolveDefiniteConflict(
+        serverId: serverId,
+        expectedCloudRevision: remote['revision_token'] as String,
+        keepLocal: keepLocal,
+      );
+      if (!mounted ||
+          Supabase.instance.client.auth.currentUser?.id != widget.userId) {
+        return;
+      }
+      setState(() => _dashboard = _read());
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Konflikt konnte nicht aufgelöst werden. '
+            'Alle lokalen Änderungen bleiben erhalten.'),
+      ));
+    }
+  }
+
+  void _showArchivedEdit(Map<String, dynamic> entry) {
+    final draft = entry['saved_draft'];
+    final content = draft is Map ? draft : const <String, Object?>{};
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Archivierte lokale Fassung'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(content['title']?.toString() ?? 'Objekt'),
+              Text(content['description']?.toString() ?? ''),
+              const SizedBox(height: 8),
+              Text('Sachattribute: ${content['attributes'] ?? {}}'),
+              const SizedBox(height: 8),
+              const Text('Dieses Archiv dient der Wiederherstellbarkeit '
+                  'und wird nicht automatisch synchronisiert.'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Schließen'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showReview(Map<String, dynamic> review) {
     final local = review['local'] as Map?;
     final cloud = review['remote'] as Map?;
@@ -218,8 +317,27 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Schließen'),
+            child: const Text('Später entscheiden'),
           ),
+          if (local?['sync_state'] == 'conflict' &&
+              cloud?['revision_token'] is String)
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _resolveReview(review, keepLocal: false);
+              },
+              child: const Text('Cloud-Fassung übernehmen'),
+            ),
+          if (local?['sync_state'] == 'conflict' &&
+              cloud?['deleted_at'] == null &&
+              cloud?['revision_token'] is String)
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _resolveReview(review, keepLocal: true);
+              },
+              child: const Text('Eigene Fassung behalten'),
+            ),
         ],
       ),
     );
@@ -319,6 +437,20 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
                           trailing: const Icon(Icons.compare_arrows_outlined),
                           onTap: () => _showReview(issue),
                         ),
+                      if (data.archive.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        const Text('Archivierte Bearbeitungsfassungen:'),
+                        ...data.archive.map((entry) => ListTile(
+                          leading: const Icon(Icons.history),
+                          title: Text(
+                              (entry['saved_draft'] as Map?)?['title']?.toString() ??
+                                  'Archivierte Fassung'),
+                          subtitle: Text(entry['decision'] == 'keep_local'
+                              ? 'Frühere konfliktbehaftete Fassung'
+                              : 'Lokale Fassung vor Cloud-Übernahme'),
+                          onTap: () => _showArchivedEdit(entry),
+                        )),
+                      ],
                       if (data.localEdits.isNotEmpty) ...[
                         const Text('Lokal bestätigte Bearbeitungen:'),
                         ...data.localEdits.map((draft) => ListTile(
