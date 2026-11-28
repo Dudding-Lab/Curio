@@ -224,7 +224,7 @@ execute function kovunela_catalog.enqueue_item_contribution();
 -- invokes it INSIDE the edit's own transaction after the data update.
 create function public.kv_confirm_item_catalog_contribution(
   p_item_id uuid
-) returns boolean language plpgsql security definer set search_path='' as $
+) returns boolean language plpgsql security definer set search_path='' as $confirm$
 declare
   v_item record;
   v_user uuid := auth.uid();
@@ -260,7 +260,7 @@ begin
     confirmed_item_updated_at=excluded.confirmed_item_updated_at;
   return true;
 end;
-$;
+$confirm$;
 revoke all on function public.kv_confirm_item_catalog_contribution(uuid)
   from public,anon,authenticated;
 
