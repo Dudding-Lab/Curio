@@ -114,8 +114,86 @@ class LocalKonvuelaStore {
   }
 
   Future<List<Map<String, dynamic>>> pendingOperations() async {
-    final snapshots = await _outbox.find(_db);
+    final snapshots = await _outbox.find(
+      _db,
+      finder: Finder(
+        filter: Filter.equals('state', 'pending'),
+        sortOrders: [SortOrder('created_at')],
+      ),
+    );
     return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
+  }
+
+  /// Atomically acknowledge the remote result after the idempotent RPC
+  /// returns. If the process crashes after the RPC but before this commit,
+  /// the pending event can safely be retried using the same event ID.
+  Future<void> acknowledgeSyncedOperation({
+    required String eventId,
+    required String serverId,
+  }) async {
+    if (!RegExp(r'^[0-9a-fA-F-]{36}
+
+  /// Retain template definitions for offline use; no global catalog is cached.
+  Future<void> cacheTemplates(List<Map<String, dynamic>> templates) async {
+    await _db.transaction((txn) async {
+      for (final row in templates) {
+        final code = row['code'];
+        if (code is! String || code.isEmpty) continue;
+        await _templates.record(code).put(txn, row);
+      }
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> cachedTemplates() async {
+    final snapshots = await _templates.find(_db);
+    return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
+  }
+}
+).hasMatch(serverId)) {
+      throw ArgumentError.value(serverId, 'serverId', 'Expected UUID');
+    }
+    await _db.transaction((txn) async {
+      final event = await _outbox.record(eventId).get(txn);
+      if (event == null) return; // Already acknowledged.
+      final recordId = event['record_id'];
+      final kind = event['kind'];
+      if (recordId != eventId || recordId is! String) {
+        throw StateError('Sync event record ID mismatch');
+      }
+      final target = switch (kind) {
+        'verified_item_create' => _items,
+        'personal_collection_create' => _collections,
+        _ => throw StateError('Unknown sync event kind'),
+      };
+      final current = await target.record(recordId).get(txn);
+      if (current == null) {
+        throw StateError('Local record is missing; refusing to acknowledge');
+      }
+      if (current['sync_state'] == 'synced' &&
+          current['server_id'] != serverId) {
+        throw StateError('Local record has a different server ID');
+      }
+      await target.record(recordId).put(txn, {
+        ...current,
+        'server_id': serverId,
+        'sync_state': 'synced',
+        'synced_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      await _outbox.record(eventId).delete(txn);
+    });
+  }
+
+  /// Record a failed upload without deleting data or storing private errors.
+  Future<void> recordSyncFailure(String eventId) async {
+    await _db.transaction((txn) async {
+      final event = await _outbox.record(eventId).get(txn);
+      if (event == null) return;
+      await _outbox.record(eventId).put(txn, {
+        ...event,
+        'attempts': (event['attempts'] as int? ?? 0) + 1,
+        'last_attempt_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    });
   }
 
   /// Retain template definitions for offline use; no global catalog is cached.
