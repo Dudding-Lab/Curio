@@ -111,24 +111,31 @@ class OfflineVerifiedItemEdits {
       if (oldDraft?['sync_state'] == 'conflict') {
         throw StateError('Existing conflict must be reviewed before another edit');
       }
+      final priorId = oldDraft?['last_event_id'] as String?;
       final allEvents = await _outbox.find(
-        txn,
-        finder: Finder(
-          filter: Filter.equals('kind', 'verified_item_update'),
-          sortOrders: [SortOrder('created_at'), SortOrder('event_id')],
-        ),
+        txn, finder: Finder(filter: Filter.equals(
+          'kind', 'verified_item_update')),
       );
-      final forItem = allEvents
-          .where((e) => e.value['record_id'] == serverId)
-          .toList();
-      if (forItem.any((e) => e.value['state'] == 'conflict')) {
+      final forItem = allEvents.where(
+        (entry) => entry.value['record_id'] == serverId,
+      );
+      if (forItem.any((entry) => entry.value['state'] == 'conflict')) {
         throw StateError('Existing conflict must be reviewed');
       }
-      final predecessor = forItem.isEmpty ? null : forItem.last.value;
-      if (predecessor != null && predecessor['state'] != 'pending') {
-        throw StateError('Cannot depend on an unacknowledged conflict');
+      final predecessor = priorId == null
+          ? null
+          : await _outbox.record(priorId).get(txn);
+      if (priorId != null &&
+          (predecessor == null ||
+              predecessor['kind'] != 'verified_item_update' ||
+              predecessor['record_id'] != serverId ||
+              predecessor['state'] != 'pending')) {
+        throw StateError('Saved event dependency no longer available');
       }
-      final previousEventId = predecessor?['event_id'] as String?;
+      if (priorId == null && forItem.isNotEmpty) {
+        throw StateError('Unlinked pending edits require review');
+      }
+      final previousEventId = priorId;
       final baseRevision = oldDraft?['last_acked_revision_token'] ??
           remote['revision_token'];
       if (!_digest(baseRevision)) {
@@ -166,6 +173,7 @@ class OfflineVerifiedItemEdits {
         'last_acked_revision_token':
             oldDraft?['last_acked_revision_token'],
         'verified_at': timestamp,
+        'last_event_id': eventId,
         'sync_state': 'pending_edit',
       });
     });
@@ -220,6 +228,7 @@ class OfflineVerifiedItemEdits {
       await _drafts.record(serverId).put(txn, {
         ...draft,
         'last_acked_revision_token': revisionToken,
+        'last_event_id': entries.isEmpty ? null : draft['last_event_id'],
         'sync_state': entries.isEmpty ? 'synced' : 'pending_edit',
       });
       await _outbox.record(eventId).delete(txn);
