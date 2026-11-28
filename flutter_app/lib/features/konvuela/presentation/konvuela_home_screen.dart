@@ -133,7 +133,10 @@ class KonvuelaHomeScreen extends ConsumerWidget {
     final store = await ref.read(localKonvuelaStoreProvider(userId).future);
     final report = await KonvuelaSyncEngine(
       store: store,
-      transport: SupabaseCreateSyncTransport(Supabase.instance.client),
+      transport: SupabaseCreateSyncTransport(
+        Supabase.instance.client,
+        expectedUserId: userId,
+      ),
     ).flushPending();
     if (!context.mounted ||
         Supabase.instance.client.auth.currentUser?.id != userId) {
