@@ -64,3 +64,5 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/verified_item_edit_contract_test.sql
       - name: Test concurrent transaction ordering and concurrent replay
         run: bash supabase/tests/sync_concurrency_contract_test.sh
+      - name: Test concurrent verified edits and atomic failure rollback
+        run: bash supabase/tests/verified_item_edit_concurrency_test.sh
