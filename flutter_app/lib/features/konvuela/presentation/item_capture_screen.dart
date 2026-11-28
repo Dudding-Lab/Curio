@@ -152,6 +152,29 @@ class _ItemCaptureScreenState extends State<ItemCaptureScreen> {
       if (_selectedCode != result.templateCode) {
         _chooseTemplate(result.templateCode, templates);
       }
+      // AI may recognize a book identifier from the image. Its metadata
+      // must go through the same catalog-first pipeline as manual ISBN input.
+      if (result.templateCode == 'book' &&
+          result.attributes['isbn'] is String &&
+          (result.attributes['isbn'] as String).trim().isNotEmpty) {
+        final isbn = (result.attributes['isbn'] as String).trim();
+        _isbn.text = isbn;
+        final books = await CatalogFirstBookLookup(
+          Supabase.instance.client,
+        ).findByIsbn(isbn);
+        if (!mounted) return;
+        if (books.isNotEmpty) {
+          final book = books.first;
+          _applySuggestion(
+            title: book.title,
+            attributes: {...result.attributes, ...book.attributes, 'isbn': isbn},
+            source: book.source == 'konvuela_catalog'
+                ? 'Konvuela-Katalog (nach KI-Erkennung)'
+                : 'Externe Buchdaten (nach KI-Erkennung)',
+          );
+          return;
+        }
+      }
       _applySuggestion(
         title: result.title,
         attributes: result.attributes,
