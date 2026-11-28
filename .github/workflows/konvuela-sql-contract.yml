@@ -1,0 +1,60 @@
+name: Proposed sync SQL contract checks (isolated PostgreSQL)
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/proposed_migrations/**'
+      - 'supabase/tests/**'
+      - '.github/workflows/konvuela-sql-contract.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/proposed_migrations/**'
+      - 'supabase/tests/**'
+      - '.github/workflows/konvuela-sql-contract.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: konvuela_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d konvuela_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: konvuela_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Create synthetic schemas, roles and sample users
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/synthetic_bootstrap.sql
+      - name: Apply proposed offline sync SQL to ephemeral database
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f supabase/proposed_migrations/20261128160000_konvuela_idempotent_offline_create.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/proposed_migrations/20261128170000_konvuela_paged_personal_read.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/proposed_migrations/20261128180000_konvuela_private_change_feed.sql
+      - name: Test two-user ownership, duplicate retries, pagination, tombstones and rollback
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/sync_sql_contract_test.sql
