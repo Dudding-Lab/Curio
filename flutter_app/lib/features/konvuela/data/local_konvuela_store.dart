@@ -14,6 +14,7 @@ class LocalKonvuelaStore {
 
   final Database _db;
   static final _items = stringMapStoreFactory.store('personal_items');
+  static final _collections = stringMapStoreFactory.store('personal_collections');
   static final _outbox = stringMapStoreFactory.store('sync_outbox');
   static final _templates = stringMapStoreFactory.store('template_snapshots');
 
@@ -62,6 +63,46 @@ class LocalKonvuelaStore {
       });
     });
     return localId;
+  }
+
+  Future<String> saveCollection({
+    required String title,
+    String description = '',
+  }) async {
+    final cleaned = title.trim();
+    if (cleaned.isEmpty || cleaned.length > 200) {
+      throw ArgumentError.value(title, 'title', 'Title must be 1–200 characters');
+    }
+    final localId = const Uuid().v4();
+    final timestamp = DateTime.now().toUtc().toIso8601String();
+    final record = <String, Object?>{
+      'id': localId,
+      'title': cleaned,
+      'description': description,
+      'created_at': timestamp,
+      'sync_state': 'pending',
+    };
+    await _db.transaction((txn) async {
+      await _collections.record(localId).put(txn, record);
+      await _outbox.record(localId).put(txn, <String, Object?>{
+        'event_id': localId,
+        'kind': 'personal_collection_create',
+        'record_id': localId,
+        'payload': record,
+        'state': 'pending',
+        'created_at': timestamp,
+        'attempts': 0,
+      });
+    });
+    return localId;
+  }
+
+  Future<List<Map<String, dynamic>>> listCollections() async {
+    final snapshots = await _collections.find(
+      _db,
+      finder: Finder(sortOrders: [SortOrder('created_at', false)]),
+    );
+    return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
   }
 
   Future<List<Map<String, dynamic>>> listItems() async {
