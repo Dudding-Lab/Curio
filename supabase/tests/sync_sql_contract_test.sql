@@ -293,6 +293,45 @@ begin
 end;
 $test$;
 
+-- Real production catalog queue trigger is included in the fixture.
+-- Saving a verified typed item enqueues an ID-only candidate; a soft delete
+-- or a FK-cascaded hard delete removes the candidate. This DOES NOT prove
+-- that downstream catalog processors never publish personal attributes.
+do $catalog_test$
+declare
+  v_id uuid := '00000000-0000-4000-8000-000000000001';
+  v_soft_count integer;
+  v_hard_count integer;
+begin
+  if not exists(
+    select 1 from kovunela_catalog.contribution_queue q
+    where q.item_id = (
+      select server_id from kovunela.sync_receipts
+      where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+        and event_id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+    ) and q.confirmed_at is not null
+  ) then
+    raise exception 'FAIL: explicit verified item Save did not enqueue';
+  end if;
+  if exists(
+    select 1 from kovunela_catalog.contribution_queue where item_id=v_id
+  ) then
+    raise exception 'FAIL: soft deleted item still staged for catalog';
+  end if;
+  if exists(
+    select 1 from kovunela_catalog.contribution_queue
+    where item_id='00000000-0000-4000-8000-000000000002'
+  ) then
+    raise exception 'FAIL: hard deleted item still staged for catalog';
+  end if;
+  if has_table_privilege(
+    'authenticated','kovunela_catalog.contribution_queue','SELECT'
+  ) then
+    raise exception 'FAIL: catalog queue SELECT visible to authenticated';
+  end if;
+end;
+$catalog_test$;
+
 -- Assert the idempotent ledger belongs to TWO private users but carries no
 -- item descriptions or unfiltered global catalogue payload.
 do $test$
