@@ -13,6 +13,10 @@ class LocalKonvuelaStore {
   LocalKonvuelaStore(this._db);
 
   final Database _db;
+
+  /// The same per-account database backs the separate read-only cloud replica.
+  /// Do not use it to bypass the transactional outbox for local writes.
+  Database get internalDatabase => _db;
   static final _items = stringMapStoreFactory.store('personal_items');
   static final _collections = stringMapStoreFactory.store('personal_collections');
   static final _outbox = stringMapStoreFactory.store('sync_outbox');
