@@ -153,9 +153,9 @@ $$;
 -- including the current limitation: updates can re-confirm an item without
 -- distinguishing user-initiated Save from a background mutation.
 create table kovunela_catalog.contribution_queue (
-  item_id uuid primary key,
-  workspace_id uuid not null,
-  state text not null,
+  item_id uuid primary key references kovunela.items(id) on delete cascade,
+  workspace_id uuid not null references kovunela.workspaces(id) on delete cascade,
+  state text not null check(state in ('pending','processing','review','processed','skipped','error')),
   attempt_count integer not null,
   last_error text,
   queued_at timestamptz not null,
