@@ -292,6 +292,127 @@ void main() {
     expect((await edits.queuedEdits()).single['state'], 'pending');
     await db.close();
   });
+
+  test('confirmed stale conflict can preserve local version as a NEW event',
+      () async {
+    final db = await databaseFactoryMemory.openDatabase('edit-choice-local');
+    final store = LocalKonvuelaStore(db);
+    await cacheCloudItem(store);
+    final edits = OfflineVerifiedItemEdits(store);
+    final oldEventId = await edits.save(
+      serverId: serverId, title: 'Mein gewählter Titel',
+      description: 'Lokale private Fassung', attributes: {'pages': 256},
+    );
+    final remote = FakeVerifiedEditTransport()..staleConflict = true;
+    await VerifiedItemEditSyncEngine(
+      store: store, edits: edits, transport: remote,
+    ).flushPending();
+    await cacheCloudItem(store, revision: firstRevision);
+    await edits.resolveDefiniteConflict(
+      serverId: serverId,
+      expectedCloudRevision: firstRevision,
+      keepLocal: true,
+    );
+    final current = (await edits.queuedEdits()).single;
+    expect(current['event_id'], isNot(oldEventId));
+    expect(current['state'], 'pending');
+    expect(current['depends_on_event_id'], isNull);
+    expect((current['payload'] as Map)['expected_revision_token'],
+        firstRevision);
+    expect((current['payload'] as Map)['title'], 'Mein gewählter Titel');
+    expect((await edits.localEdits()).single['sync_state'], 'pending_edit');
+    final archive = (await edits.archivedEdits()).single;
+    expect(archive['decision'], 'keep_local');
+    expect((archive['superseded_events'] as List), hasLength(1));
+    await db.close();
+  });
+
+  test('cloud choice archives local conflict instead of destroying it',
+      () async {
+    final db = await databaseFactoryMemory.openDatabase('edit-choice-cloud');
+    final store = LocalKonvuelaStore(db);
+    await cacheCloudItem(store);
+    final edits = OfflineVerifiedItemEdits(store);
+    await edits.save(
+      serverId: serverId, title: 'Bitte aufbewahren',
+      description: 'Archivierter Text', attributes: {'pages': 5},
+    );
+    await VerifiedItemEditSyncEngine(
+      store: store, edits: edits,
+      transport: FakeVerifiedEditTransport()..staleConflict = true,
+    ).flushPending();
+    await cacheCloudItem(store, revision: secondRevision);
+    await edits.resolveDefiniteConflict(
+      serverId: serverId,
+      expectedCloudRevision: secondRevision,
+      keepLocal: false,
+    );
+    expect(await edits.localEdits(), isEmpty);
+    expect(await edits.queuedEdits(), isEmpty);
+    final archived = (await edits.archivedEdits()).single;
+    expect((archived['saved_draft'] as Map)['description'], 'Archivierter Text');
+    expect((await PagedPersonalReplica(store).cachedRecords('item'))
+        .single['revision_token'], secondRevision);
+    await db.close();
+  });
+
+  test('possible cache mismatch cannot discard edits without server conflict',
+      () async {
+    final db = await databaseFactoryMemory.openDatabase('edit-choice-uncertain');
+    final store = LocalKonvuelaStore(db);
+    await cacheCloudItem(store);
+    final edits = OfflineVerifiedItemEdits(store);
+    await edits.save(
+      serverId: serverId, title: 'Bewahren', description: '',
+      attributes: {},
+    );
+    await cacheCloudItem(store, revision: firstRevision);
+    await expectLater(
+      edits.resolveDefiniteConflict(
+        serverId: serverId,
+        expectedCloudRevision: firstRevision,
+        keepLocal: false,
+      ),
+      throwsStateError,
+    );
+    expect(await edits.localEdits(), hasLength(1));
+    expect(await edits.queuedEdits(), hasLength(1));
+    expect(await edits.archivedEdits(), isEmpty);
+    await db.close();
+  });
+
+  test('cannot discard a possibly transmitted dependent edit', () async {
+    final db = await databaseFactoryMemory.openDatabase('edit-choice-uncertain-ack');
+    final store = LocalKonvuelaStore(db);
+    await cacheCloudItem(store);
+    final edits = OfflineVerifiedItemEdits(store);
+    await edits.save(
+      serverId: serverId, title: 'Erster', description: '', attributes: {},
+    );
+    final later = await edits.save(
+      serverId: serverId, title: 'Zweiter', description: '', attributes: {},
+    );
+    await VerifiedItemEditSyncEngine(
+      store: store, edits: edits,
+      transport: FakeVerifiedEditTransport()..staleConflict = true,
+    ).flushPending();
+    // Deliberately simulate a possibly transmitted dependent edit. Even
+    // malformed state must fail closed instead of discarding its data.
+    await store.markSyncAttempt(later);
+    await cacheCloudItem(store, revision: firstRevision);
+    await expectLater(
+      edits.resolveDefiniteConflict(
+        serverId: serverId,
+        expectedCloudRevision: firstRevision,
+        keepLocal: true,
+      ),
+      throwsStateError,
+    );
+    expect(await edits.queuedEdits(), hasLength(2));
+    expect(await edits.archivedEdits(), isEmpty);
+    await db.close();
+  });
+
 }
 
 class _NeverCreateTransport implements KonvuelaSyncTransport {
