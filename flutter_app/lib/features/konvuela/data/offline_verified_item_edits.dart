@@ -1,0 +1,279 @@
+import 'dart:convert';
+
+import 'package:sembast/sembast.dart';
+import 'package:uuid/uuid.dart';
+
+import 'local_konvuela_store.dart';
+
+/// Durable, private, offline edit queue. The read-only full cloud replica
+/// supplies the original revision_token; no shared catalog data is cached.
+class OfflineVerifiedItemEdits {
+  OfflineVerifiedItemEdits(LocalKonvuelaStore local)
+      : _db = local.internalDatabase;
+
+  final Database _db;
+
+  static final _cloud =
+      stringMapStoreFactory.store('personal_full_cloud_items');
+  static final _drafts =
+      stringMapStoreFactory.store('personal_item_edit_drafts');
+  static final _outbox = stringMapStoreFactory.store('sync_outbox');
+
+  static bool _uuid(String value) =>
+      RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+          .hasMatch(value);
+
+  static bool _digest(Object? token) =>
+      token is String && RegExp(r'^[0-9a-f]{64}$').hasMatch(token);
+
+  static String _checkFields(
+    String title,
+    String description,
+    Map<String, dynamic> attributes,
+  ) {
+    final cleaned = title.trim();
+    if (cleaned.isEmpty || cleaned.length > 200) {
+      throw ArgumentError.value(title, 'title', 'Title must be 1–200 characters');
+    }
+    if (description.length > 5000) {
+      throw ArgumentError.value(description, 'description', 'Description too long');
+    }
+    // jsonEncode fails on nonserializable data; a conservative size limit
+    // prevents storing payloads that the server would definitely reject.
+    if (utf8.encode(jsonEncode(attributes)).length > 24000) {
+      throw ArgumentError.value(attributes, 'attributes', 'Attributes too large');
+    }
+    return cleaned;
+  }
+
+  Future<List<Map<String, dynamic>>> editableCloudItems() async {
+    final records = await _cloud.find(
+      _db, finder: Finder(sortOrders: [SortOrder('server_id')]),
+    );
+    return records
+        .map((row) => Map<String, dynamic>.from(row.value))
+        .where((row) => row['deleted_at'] == null &&
+            _digest(row['revision_token']) &&
+            row['attributes'] is Map)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>?> itemForEditing(String serverId) async {
+    if (!_uuid(serverId)) throw ArgumentError.value(serverId, 'serverId');
+    final draft = await _drafts.record(serverId).get(_db);
+    if (draft != null) return Map<String, dynamic>.from(draft);
+    final cloud = await _cloud.record(serverId).get(_db);
+    if (cloud == null || cloud['deleted_at'] != null ||
+        !_digest(cloud['revision_token']) || cloud['attributes'] is! Map) {
+      return null;
+    }
+    return Map<String, dynamic>.from(cloud);
+  }
+
+  Future<List<Map<String, dynamic>>> localEdits() async {
+    final records = await _drafts.find(
+      _db, finder: Finder(sortOrders: [SortOrder('verified_at', false)]),
+    );
+    return records.map((r) => Map<String, dynamic>.from(r.value)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> queuedEdits() async {
+    final rows = await _outbox.find(_db,
+        finder: Finder(
+          filter: Filter.equals('kind', 'verified_item_update'),
+          sortOrders: [SortOrder('created_at'), SortOrder('event_id')],
+        ));
+    return rows.map((r) => Map<String, dynamic>.from(r.value)).toList();
+  }
+
+  /// Save is verification. Each event's payload and event_id stay immutable
+  /// after creation. A second offline Save is a NEW event dependent on the
+  /// previous event's eventual server revision, not a mutation of the first
+  /// event (which could already have committed without its reply).
+  Future<String> save({
+    required String serverId,
+    required String title,
+    required String description,
+    required Map<String, dynamic> attributes,
+  }) async {
+    if (!_uuid(serverId)) throw ArgumentError.value(serverId, 'serverId');
+    final cleaned = _checkFields(title, description, attributes);
+    final timestamp = DateTime.now().toUtc().toIso8601String();
+    final eventId = const Uuid().v4();
+
+    await _db.transaction((txn) async {
+      final remote = await _cloud.record(serverId).get(txn);
+      final oldDraft = await _drafts.record(serverId).get(txn);
+      if (remote == null || remote['deleted_at'] != null ||
+          !_digest(remote['revision_token'])) {
+        throw StateError('Cloud item unavailable or deleted');
+      }
+      if (oldDraft?['sync_state'] == 'conflict') {
+        throw StateError('Existing conflict must be reviewed before another edit');
+      }
+      final allEvents = await _outbox.find(
+        txn,
+        finder: Finder(
+          filter: Filter.equals('kind', 'verified_item_update'),
+          sortOrders: [SortOrder('created_at'), SortOrder('event_id')],
+        ),
+      );
+      final forItem = allEvents
+          .where((e) => e.value['record_id'] == serverId)
+          .toList();
+      if (forItem.any((e) => e.value['state'] == 'conflict')) {
+        throw StateError('Existing conflict must be reviewed');
+      }
+      final predecessor = forItem.isEmpty ? null : forItem.last.value;
+      if (predecessor != null && predecessor['state'] != 'pending') {
+        throw StateError('Cannot depend on an unacknowledged conflict');
+      }
+      final previousEventId = predecessor?['event_id'] as String?;
+      final baseRevision = oldDraft?['last_acked_revision_token'] ??
+          remote['revision_token'];
+      if (!_digest(baseRevision)) {
+        throw StateError('No usable base revision');
+      }
+      final acceptedAttributes = jsonDecode(jsonEncode(attributes))
+          as Map<String, dynamic>;
+      final payload = <String, Object?>{
+        'server_id': serverId,
+        'title': cleaned,
+        'description': description,
+        'attributes': acceptedAttributes,
+        // Unresolved dependent revisions are filled after the previous
+        // server acknowledgement, BEFORE this event is ever uploaded.
+        'expected_revision_token':
+            previousEventId == null ? baseRevision : null,
+      };
+      await _outbox.record(eventId).put(txn, <String, Object?>{
+        'event_id': eventId,
+        'kind': 'verified_item_update',
+        'record_id': serverId,
+        'depends_on_event_id': previousEventId,
+        'payload': payload,
+        'state': 'pending',
+        'created_at': timestamp,
+        'attempts': 0,
+      });
+      await _drafts.record(serverId).put(txn, <String, Object?>{
+        'server_id': serverId,
+        'title': cleaned,
+        'description': description,
+        'attributes': acceptedAttributes,
+        'base_revision_token':
+            oldDraft?['base_revision_token'] ?? baseRevision,
+        'last_acked_revision_token':
+            oldDraft?['last_acked_revision_token'],
+        'verified_at': timestamp,
+        'sync_state': 'pending_edit',
+      });
+    });
+    return eventId;
+  }
+
+  /// Atomic outbox acknowledgement. The succeeding saved event only gains
+  /// its base revision after its predecessor has a durable server receipt.
+  Future<void> acknowledge({
+    required String eventId,
+    required String serverId,
+    required String revisionToken,
+  }) async {
+    if (!_uuid(eventId) || !_uuid(serverId) || !_digest(revisionToken)) {
+      throw const FormatException('Invalid verified edit acknowledgement');
+    }
+    await _db.transaction((txn) async {
+      final event = await _outbox.record(eventId).get(txn);
+      if (event == null) return; // Duplicate delivery already acknowledged.
+      if (event['kind'] != 'verified_item_update' ||
+          event['record_id'] != serverId || event['state'] != 'pending') {
+        throw StateError('Verified edit receipt does not match local event');
+      }
+      if (!_digest((event['payload'] as Map?)?['expected_revision_token'])) {
+        throw StateError('Dependent edit has not obtained its base revision');
+      }
+      final draft = await _drafts.record(serverId).get(txn);
+      if (draft == null) throw StateError('Verified edit draft missing');
+
+      final entries = await _outbox.find(
+        txn, finder: Finder(filter: Filter.equals(
+          'depends_on_event_id', eventId)),
+      );
+      if (entries.length > 1) {
+        throw StateError('Ambiguous successor to verified edit');
+      }
+      if (entries.isNotEmpty) {
+        final successor = entries.single;
+        final next = successor.value;
+        if (next['state'] != 'pending' || next['attempts'] != 0 ||
+            (next['payload'] as Map?)?['expected_revision_token'] != null) {
+          throw StateError('Dependent event has already been sent or altered');
+        }
+        await _outbox.record(successor.key).put(txn, {
+          ...next,
+          'payload': {
+            ...Map<String, Object?>.from(next['payload'] as Map),
+            'expected_revision_token': revisionToken,
+          },
+        });
+      }
+      await _drafts.record(serverId).put(txn, {
+        ...draft,
+        'last_acked_revision_token': revisionToken,
+        'sync_state': entries.isEmpty ? 'synced' : 'pending_edit',
+      });
+      await _outbox.record(eventId).delete(txn);
+    });
+  }
+
+  /// A definite P0001 stale revision must NOT be blindly retried. Retain the
+  /// complete local draft and event for comparison and manual resolution.
+  Future<void> flagConflict(String eventId) async {
+    await _db.transaction((txn) async {
+      final event = await _outbox.record(eventId).get(txn);
+      if (event == null || event['kind'] != 'verified_item_update') return;
+      final serverId = event['record_id'];
+      if (serverId is! String) throw StateError('Bad edit record ID');
+      final draft = await _drafts.record(serverId).get(txn);
+      if (draft == null) throw StateError('Edit draft is missing');
+      await _outbox.record(eventId).put(txn, {
+        ...event,
+        'state': 'conflict',
+      });
+      await _drafts.record(serverId).put(txn, {
+        ...draft,
+        'sync_state': 'conflict',
+      });
+    });
+  }
+
+  /// A server-side delete or changed remote revision is visible as a review
+  /// warning, but cannot erase a local edit or enqueue an overwrite.
+  Future<List<Map<String, dynamic>>> reviewRequired() async {
+    final drafts = await localEdits();
+    final conflicts = <Map<String, dynamic>>[];
+    for (final draft in drafts) {
+      final serverId = draft['server_id'];
+      if (serverId is! String) continue;
+      final remote = await _cloud.record(serverId).get(_db);
+      final deleted = remote?['deleted_at'] != null;
+      final knownDifference = remote != null &&
+          draft['sync_state'] == 'pending_edit' &&
+          remote['revision_token'] != draft['base_revision_token'] &&
+          remote['revision_token'] != draft['last_acked_revision_token'];
+      if (draft['sync_state'] == 'conflict' || deleted || knownDifference) {
+        conflicts.add({
+          'server_id': serverId,
+          'reason': deleted
+              ? 'remote_deleted'
+              : draft['sync_state'] == 'conflict'
+                  ? 'stale_revision'
+                  : 'possible_remote_change',
+          'local': draft,
+          'remote': remote,
+        });
+      }
+    }
+    return conflicts;
+  }
+}
