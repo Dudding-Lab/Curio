@@ -149,6 +149,54 @@ begin
 end;
 $$;
 
+-- The following queue trigger mirrors the live enqueue behavior,
+-- including the current limitation: updates can re-confirm an item without
+-- distinguishing user-initiated Save from a background mutation.
+create table kovunela_catalog.contribution_queue (
+  item_id uuid primary key,
+  workspace_id uuid not null,
+  state text not null,
+  attempt_count integer not null,
+  last_error text,
+  queued_at timestamptz not null,
+  processed_at timestamptz,
+  confirmed_at timestamptz,
+  confirmed_item_updated_at timestamptz
+);
+alter table kovunela_catalog.contribution_queue enable row level security;
+revoke all on table kovunela_catalog.contribution_queue
+  from public, anon, authenticated;
+
+create function kovunela_catalog.enqueue_item_contribution()
+returns trigger language plpgsql security definer set search_path='' as $
+begin
+ if new.deleted_at is not null then
+   delete from kovunela_catalog.contribution_queue where item_id = new.id;
+ else
+   insert into kovunela_catalog.contribution_queue
+     (item_id, workspace_id, state, attempt_count, last_error, queued_at,
+      processed_at, confirmed_at, confirmed_item_updated_at)
+   values (new.id, new.workspace_id, 'pending', 0, null, now(), null,
+           now(), new.updated_at)
+   on conflict (item_id) do update set
+     workspace_id = excluded.workspace_id,
+     state = 'pending',
+     attempt_count = 0,
+     last_error = null,
+     queued_at = now(),
+     processed_at = null,
+     confirmed_at = now(),
+     confirmed_item_updated_at = excluded.confirmed_item_updated_at;
+ end if;
+ return new;
+end;
+$;
+
+create trigger enqueue_catalog_contribution
+after insert or update of title,attributes,category_id,template_version_id,deleted_at
+on kovunela.items for each row
+execute function kovunela_catalog.enqueue_item_contribution();
+
 insert into auth.users(id) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
   ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
