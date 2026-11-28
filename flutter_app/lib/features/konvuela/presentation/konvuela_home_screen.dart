@@ -40,14 +40,26 @@ final pendingSyncCountProvider =
   return (await store.pendingOperations()).length;
 });
 
+// Remote lists are also keyed by signed-in user: Riverpod must never reuse
+// a previous account's cached results after an auth change.
 final personalCollectionsProvider =
-    FutureProvider.autoDispose<List<Map<String, dynamic>>>(
-  (ref) => ref.read(konvuelaRepositoryProvider).listCollections(),
+    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>(
+  (ref, userId) {
+    if (Supabase.instance.client.auth.currentUser?.id != userId) {
+      throw StateError('Account changed before loading collections');
+    }
+    return ref.read(konvuelaRepositoryProvider).listCollections();
+  },
 );
 
 final personalItemsProvider =
-    FutureProvider.autoDispose<List<Map<String, dynamic>>>(
-  (ref) => ref.read(konvuelaRepositoryProvider).listItems(),
+    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>(
+  (ref, userId) {
+    if (Supabase.instance.client.auth.currentUser?.id != userId) {
+      throw StateError('Account changed before loading items');
+    }
+    return ref.read(konvuelaRepositoryProvider).listItems();
+  },
 );
 
 class KonvuelaHomeScreen extends ConsumerWidget {
@@ -117,7 +129,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
       ),
     );
     if (saved == true) {
-      ref.invalidate(personalItemsProvider);
+      ref.invalidate(personalItemsProvider(userId));
       ref.invalidate(localPersonalItemsProvider(userId));
       ref.invalidate(pendingSyncCountProvider(userId));
     }
@@ -145,8 +157,8 @@ class KonvuelaHomeScreen extends ConsumerWidget {
     ref.invalidate(localPersonalItemsProvider(userId));
     ref.invalidate(localPersonalCollectionsProvider(userId));
     ref.invalidate(pendingSyncCountProvider(userId));
-    ref.invalidate(personalItemsProvider);
-    ref.invalidate(personalCollectionsProvider);
+    ref.invalidate(personalItemsProvider(userId));
+    ref.invalidate(personalCollectionsProvider(userId));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(
         '${report.synchronized} synchronisiert, '
@@ -164,9 +176,9 @@ class KonvuelaHomeScreen extends ConsumerWidget {
         body: Center(child: Text('Bitte erneut anmelden.')),
       );
     }
-    final collections = ref.watch(personalCollectionsProvider);
+    final collections = ref.watch(personalCollectionsProvider(userId));
     final localCollections = ref.watch(localPersonalCollectionsProvider(userId));
-    final items = ref.watch(personalItemsProvider);
+    final items = ref.watch(personalItemsProvider(userId));
     final localItems = ref.watch(localPersonalItemsProvider(userId));
     final pendingCount = ref.watch(pendingSyncCountProvider(userId));
 
@@ -191,9 +203,9 @@ class KonvuelaHomeScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'Aktualisieren',
             onPressed: () {
-              ref.invalidate(personalCollectionsProvider);
+              ref.invalidate(personalCollectionsProvider(userId));
               ref.invalidate(localPersonalCollectionsProvider(userId));
-              ref.invalidate(personalItemsProvider);
+              ref.invalidate(personalItemsProvider(userId));
               ref.invalidate(localPersonalItemsProvider(userId));
               ref.invalidate(pendingSyncCountProvider(userId));
             },
