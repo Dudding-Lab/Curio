@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:sembast/sembast.dart';
 
 import 'local_konvuela_store.dart';
@@ -229,8 +230,8 @@ class PagedPersonalReplica {
         final changed = record['title'] != remote['title'] ||
             record['description'] != remote['description'] ||
             (kind == 'item' &&
-                record['attributes'].toString() !=
-                    remote['attributes'].toString());
+                !const DeepCollectionEquality().equals(
+                  record['attributes'], remote['attributes']));
         if (deleted || changed) {
           result.add({
             'kind': kind,
