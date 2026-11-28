@@ -28,8 +28,7 @@ create table kovunela.personal_change_events (
   committed_event_at timestamptz not null default now(),
   primary key(workspace_id,seq)
 );
-create index personal_change_events_lookup
-  on kovunela.personal_change_events(workspace_id,seq);
+-- The primary key (workspace_id,seq) already provides the feed index.
 
 alter table kovunela.personal_change_counters enable row level security;
 alter table kovunela.personal_change_events enable row level security;
@@ -61,7 +60,8 @@ begin
   select kind into v_kind
     from kovunela.workspaces where id=v_row.workspace_id;
   if v_kind is distinct from 'personal' then
-    return case when TG_OP='DELETE' then OLD else NEW end;
+    if TG_OP='DELETE' then return OLD; end if;
+    return NEW;
   end if;
 
   -- The update below waits on the same counter row until prior changes in
@@ -114,7 +114,8 @@ begin
     v_row.workspace_id,v_seq,v_entity,v_row.id,v_operation,v_document
   );
 
-  return case when TG_OP='DELETE' then OLD else NEW end;
+  if TG_OP='DELETE' then return OLD; end if;
+  return NEW;
 end;
 $$;
 revoke execute on function kovunela.capture_personal_change()
