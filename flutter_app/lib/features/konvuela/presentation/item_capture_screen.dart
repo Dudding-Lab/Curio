@@ -3,14 +3,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/catalog_first_book_lookup.dart';
 import '../data/konvuela_repository.dart';
+import '../data/local_konvuela_store.dart';
 import '../data/vision_suggestion_service.dart';
 
 /// Online implementation of the shared editable item-capture workflow.
 /// Durable offline draft/outbox support is tracked separately in ADR-0003.
 class ItemCaptureScreen extends StatefulWidget {
-  const ItemCaptureScreen({super.key, required this.repository});
+  const ItemCaptureScreen({super.key, required this.repository, required this.localStore});
 
   final KonvuelaRepository repository;
+  final LocalKonvuelaStore localStore;
 
   @override
   State<ItemCaptureScreen> createState() => _ItemCaptureScreenState();
@@ -33,7 +35,26 @@ class _ItemCaptureScreenState extends State<ItemCaptureScreen> {
   @override
   void initState() {
     super.initState();
-    _templates = widget.repository.listStandardTemplates();
+    _templates = _loadTemplates();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadTemplates() async {
+    final cached = await widget.localStore.cachedTemplates();
+    try {
+      final remote = await widget.repository.listStandardTemplates();
+      await widget.localStore.cacheTemplates(remote);
+      return remote;
+    } catch (_) {
+      // Never block manual capture merely because templates cannot refresh.
+      if (cached.isNotEmpty) return cached;
+      return [
+        {
+          'code': 'local_generic',
+          'title': 'Allgemeines Objekt (offline)',
+          'field_schema': <String, String>{},
+        },
+      ];
+    }
   }
 
   @override
@@ -230,7 +251,9 @@ class _ItemCaptureScreenState extends State<ItemCaptureScreen> {
     });
     try {
       final attributes = _typedAttributes(schema);
-      await widget.repository.createStandardItem(
+      // Save and outbox event commit atomically without requiring internet.
+      // The UI's Save action verifies the accepted factual fields.
+      await widget.localStore.saveVerifiedItem(
         standardCode: code,
         title: _title.text,
         description: _description.text,
@@ -371,9 +394,9 @@ class _ItemCaptureScreenState extends State<ItemCaptureScreen> {
                               : 'Speichern und Angaben verifizieren'),
                         ),
                         const SizedBox(height: 12),
-                        const Text('Hinweis: Dieser Entwicklungsstand speichert '
-                            'noch direkt online. Die dauerhaft offlinefähige '
-                            'lokale Speicherung mit Synchronisation folgt.'),
+                        const Text('Auf diesem Gerät gespeichert. Die Übertragung zur '
+                            'Cloud ist noch nicht aktiviert und wird erst mit '
+                            'abgesicherter Synchronisierung freigegeben.'),
                       ],
                     ),
         );
