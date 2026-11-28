@@ -168,7 +168,7 @@ revoke all on table kovunela_catalog.contribution_queue
   from public, anon, authenticated;
 
 create function kovunela_catalog.enqueue_item_contribution()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $catalog$
 begin
  if new.deleted_at is not null then
    delete from kovunela_catalog.contribution_queue where item_id = new.id;
@@ -190,7 +190,7 @@ begin
  end if;
  return new;
 end;
-$;
+$catalog$;
 
 create trigger enqueue_catalog_contribution
 after insert or update of title,attributes,category_id,template_version_id,deleted_at
