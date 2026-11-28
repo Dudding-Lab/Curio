@@ -68,6 +68,7 @@ class PagedPersonalReplica {
   static final _collections =
       stringMapStoreFactory.store('personal_full_cloud_collections');
   static final _progress = stringMapStoreFactory.store('personal_cloud_pages');
+  static final _changeProgress = stringMapStoreFactory.store('personal_change_state');
 
   static bool _validUuid(String id) =>
       RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
@@ -99,6 +100,10 @@ class PagedPersonalReplica {
   Future<void> beginRescan(String kind) async {
     _checkKind(kind);
     await _db.transaction((txn) async {
+      final changeState = await _changeProgress.record('cursor').get(txn);
+      if (changeState?['active'] == true) {
+        throw StateError('Full rescan disabled after incremental feed activation');
+      }
       final state = await _progress.record(kind).get(txn);
       if (state != null && state['complete'] != true) {
         throw StateError('Cannot restart an unfinished scan');
@@ -174,6 +179,10 @@ class PagedPersonalReplica {
     }
 
     await _db.transaction((txn) async {
+      final changeState = await _changeProgress.record('cursor').get(txn);
+      if (changeState?['active'] == true) {
+        throw StateError('Full snapshot writes blocked during change feed');
+      }
       final state = await _progress.record(kind).get(txn);
       if (state?['complete'] == true) {
         throw StateError('Completed scan needs beginRescan');
