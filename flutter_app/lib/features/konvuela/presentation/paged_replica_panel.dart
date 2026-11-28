@@ -5,6 +5,9 @@ import '../data/local_konvuela_store.dart';
 import '../data/paged_personal_pull.dart';
 import '../data/paged_personal_replica.dart';
 import '../data/personal_change_feed.dart';
+import '../data/offline_verified_item_edits.dart';
+import '../data/verified_item_edit_sync.dart';
+import 'offline_item_edit_screen.dart';
 
 class _ReplicaDashboard {
   const _ReplicaDashboard({
@@ -15,6 +18,9 @@ class _ReplicaDashboard {
     required this.conflicts,
     required this.deleted,
     required this.changeProgress,
+    required this.editableItems,
+    required this.localEdits,
+    required this.review,
   });
 
   final int items;
@@ -24,6 +30,9 @@ class _ReplicaDashboard {
   final int conflicts;
   final int deleted;
   final PersonalChangeProgress changeProgress;
+  final List<Map<String, dynamic>> editableItems;
+  final List<Map<String, dynamic>> localEdits;
+  final List<Map<String, dynamic>> review;
 }
 
 /// Deliberately behind KONVUELA_PAGED_PULL_ENABLED, default false.
@@ -62,12 +71,19 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
     final allCollections =
         await replica.cachedRecords('collection', includeDeleted: true);
     final conflicts = await replica.potentialConflicts(widget.localStore);
+    final editStore = OfflineVerifiedItemEdits(widget.localStore);
+    final editableItems = await editStore.editableCloudItems();
+    final localEdits = await editStore.localEdits();
+    final review = await editStore.reviewRequired();
     return _ReplicaDashboard(
       items: items.length,
       collections: collections.length,
       itemProgress: await replica.progress('item'),
       collectionProgress: await replica.progress('collection'),
       conflicts: conflicts.length,
+      editableItems: editableItems,
+      localEdits: localEdits,
+      review: review,
       changeProgress: await PersonalChangeReplica(widget.localStore).progress(),
       deleted: allItems.length + allCollections.length -
           items.length - collections.length,
@@ -150,6 +166,108 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
     }
   }
 
+  Future<void> _editItem(String serverId) async {
+    if (_downloading ||
+        Supabase.instance.client.auth.currentUser?.id != widget.userId) {
+      return;
+    }
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => OfflineItemEditScreen(
+          userId: widget.userId,
+          localStore: widget.localStore,
+          serverId: serverId,
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      setState(() => _dashboard = _read());
+    }
+  }
+
+  void _showReview(Map<String, dynamic> review) {
+    final local = review['local'] as Map?;
+    final cloud = review['remote'] as Map?;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Änderungskonflikt prüfen'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Lokale bestätigte Fassung:',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              Text(local?['title']?.toString() ?? 'Unbekannt'),
+              Text(local?['description']?.toString() ?? ''),
+              const SizedBox(height: 12),
+              const Text('Zuletzt abgerufene Cloud-Fassung:',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              Text(cloud?['deleted_at'] != null
+                  ? 'In der Cloud gelöscht'
+                  : cloud?['title']?.toString() ?? 'Nicht verfügbar'),
+              Text(cloud?['description']?.toString() ?? ''),
+              const SizedBox(height: 12),
+              const Text('Keine Fassung wird automatisch verworfen. '
+                  'Der Konflikt bleibt erhalten, bis die spätere '
+                  'Zusammenführungsfunktion freigegeben ist.'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Schließen'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _syncEdits() async {
+    if (_downloading ||
+        Supabase.instance.client.auth.currentUser?.id != widget.userId) {
+      return;
+    }
+    setState(() => _downloading = true);
+    try {
+      final report = await VerifiedItemEditSyncEngine(
+        store: widget.localStore,
+        edits: OfflineVerifiedItemEdits(widget.localStore),
+        transport: SupabaseVerifiedItemEditTransport(
+          client: Supabase.instance.client,
+          expectedUserId: widget.userId,
+        ),
+      ).flushPending();
+      if (!mounted ||
+          Supabase.instance.client.auth.currentUser?.id != widget.userId) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('${report.synchronized} Bearbeitung(en) synchronisiert; '
+            '${report.conflicts} neue Konflikte, '
+            '${report.remaining} ausstehend.'),
+      ));
+    } catch (_) {
+      if (!mounted ||
+          Supabase.instance.client.auth.currentUser?.id != widget.userId) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Bearbeitungsabgleich nicht verfügbar. '
+            'Die lokalen Änderungen bleiben erhalten.'),
+      ));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _downloading = false;
+          _dashboard = _read();
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Card(
         child: Padding(
@@ -185,6 +303,56 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
 
                       Text('Objekte: ${data.itemProgress.complete ? 'Seiten vollständig' : 'Abruf offen'}; '
                           'Sammlungen: ${data.collectionProgress.complete ? 'Seiten vollständig' : 'Abruf offen'}.'),
+                      const SizedBox(height: 12),
+                      Text('Offline-Bearbeitungen: ${data.localEdits.length}'),
+                      if (data.review.isNotEmpty)
+                        const Text('Achtung: Mögliche Versionskonflikte '
+                            'müssen einzeln geprüft werden.'),
+                      for (final issue in data.review)
+                        ListTile(
+                          leading: const Icon(Icons.warning_amber_outlined),
+                          title: Text('Konflikt: '
+                              '${(issue['local'] as Map?)?['title'] ?? 'Objekt'}'),
+                          subtitle: Text(issue['reason'] == 'remote_deleted'
+                              ? 'In der Cloud gelöscht'
+                              : 'Cloud-Version weicht ab'),
+                          trailing: const Icon(Icons.compare_arrows_outlined),
+                          onTap: () => _showReview(issue),
+                        ),
+                      if (data.localEdits.isNotEmpty) ...[
+                        const Text('Lokal bestätigte Bearbeitungen:'),
+                        ...data.localEdits.map((draft) => ListTile(
+                          leading: const Icon(Icons.edit_note),
+                          title: Text(draft['title']?.toString() ?? 'Objekt'),
+                          subtitle: Text(draft['sync_state'] == 'synced'
+                              ? 'Cloud-Bestätigung erhalten'
+                              : draft['sync_state'] == 'conflict'
+                                  ? 'Konflikt – lokale Fassung erhalten'
+                                  : 'Lokal gespeichert – Upload ausstehend'),
+                          onTap: () => _editItem(draft['server_id'] as String),
+                        )),
+                      ],
+                      if (data.editableItems.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        const Text('Cloud-Objekte offline bearbeiten:'),
+                        SizedBox(
+                          height: 240,
+                          child: ListView.builder(
+                            itemCount: data.editableItems.length,
+                            itemBuilder: (context, index) {
+                              final item = data.editableItems[index];
+                              return ListTile(
+                                leading: const Icon(Icons.edit_outlined),
+                                title: Text(item['title']?.toString() ?? 'Objekt'),
+                                subtitle: const Text(
+                                  'Private Cloud-Kopie · offline bearbeitbar',
+                                ),
+                                onTap: () => _editItem(item['server_id'] as String),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ],
                   );
                 },
@@ -209,6 +377,17 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
                     onPressed: _downloading ? null : _pullChanges,
                     icon: const Icon(Icons.sync),
                     label: const Text('Neue private Änderungen abrufen'),
+                  ),
+                ),
+              if (const bool.fromEnvironment(
+                  'KONVUELA_VERIFIED_EDIT_SYNC_ENABLED',
+                  defaultValue: false))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: OutlinedButton.icon(
+                    onPressed: _downloading ? null : _syncEdits,
+                    icon: const Icon(Icons.cloud_upload_outlined),
+                    label: const Text('Bestätigte Bearbeitungen hochladen'),
                   ),
                 ),
               const SizedBox(height: 6),
