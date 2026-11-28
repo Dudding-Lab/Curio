@@ -7,6 +7,7 @@ import '../data/local_konvuela_store.dart';
 import '../data/konvuela_sync_engine.dart';
 import '../data/cloud_preview_service.dart';
 import 'item_capture_screen.dart';
+import 'offline_item_edit_screen.dart';
 import 'paged_replica_panel.dart';
 
 final konvuelaRepositoryProvider = Provider<KonvuelaRepository>(
@@ -133,6 +134,37 @@ class KonvuelaHomeScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _editLocalItem(
+    BuildContext context,
+    WidgetRef ref,
+    String userId,
+    Map<String, dynamic> row,
+  ) async {
+    if (Supabase.instance.client.auth.currentUser?.id != userId) return;
+    final store = await ref.read(localKonvuelaStoreProvider(userId).future);
+    if (!context.mounted ||
+        Supabase.instance.client.auth.currentUser?.id != userId) {
+      return;
+    }
+    final pending = row['sync_state'] == 'pending';
+    final id = pending ? row['id'] : row['server_id'];
+    if (id is! String) return;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => OfflineItemEditScreen(
+          userId: userId,
+          localStore: store,
+          localCreateId: pending ? id : null,
+          serverId: pending ? null : id,
+        ),
+      ),
+    );
+    if (saved == true) {
+      ref.invalidate(localPersonalItemsProvider(userId));
+      ref.invalidate(pendingSyncCountProvider(userId));
+    }
+  }
+
   Future<void> _syncNow(
     BuildContext context,
     WidgetRef ref,
@@ -155,7 +187,6 @@ class KonvuelaHomeScreen extends ConsumerWidget {
     ref.invalidate(localPersonalItemsProvider(userId));
     ref.invalidate(localPersonalCollectionsProvider(userId));
     ref.invalidate(pendingSyncCountProvider(userId));
-    ref.invalidate(cloudPreviewProvider(userId));
     ref.invalidate(cloudPreviewProvider(userId));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(
@@ -318,8 +349,10 @@ class KonvuelaHomeScreen extends ConsumerWidget {
                       leading: const Icon(Icons.phone_android),
                       title: Text(row['title']?.toString() ?? 'Unbenannt'),
                       subtitle: Text(row['sync_state'] == 'synced'
-                          ? 'Mit der Cloud synchronisiert'
+                          ? 'Cloud-Bestätigung erhalten'
                           : 'Lokal gesichert – Cloud-Abgleich ausstehend'),
+                      trailing: const Icon(Icons.edit_outlined),
+                      onTap: () => _editLocalItem(context, ref, userId, row),
                     )).toList(),
                   ),
             loading: () => const LinearProgressIndicator(),
