@@ -94,6 +94,10 @@ class KonvuelaSyncEngine {
     var synchronized = 0;
     var failed = 0;
     for (final event in await store.pendingOperations()) {
+      // This transport only supports idempotent CREATES. Verified edits use
+      // their own event-ID receipt RPC and must never reach create RPC.
+      if (event['kind'] != 'verified_item_create' &&
+          event['kind'] != 'personal_collection_create') continue;
       final eventId = event['event_id'];
       if (eventId is! String) {
         // Unrecognized local corruption requires manual recovery, not deletion.
@@ -101,6 +105,9 @@ class KonvuelaSyncEngine {
         break;
       }
       try {
+        // Persist the attempt BEFORE sending, so a crash/timeout cannot
+        // permit mutation of a possibly committed immutable create event.
+        await store.markSyncAttempt(eventId);
         final receipt = await transport.sendCreate(event);
         await store.acknowledgeSyncedOperation(
           eventId: eventId,
