@@ -18,6 +18,8 @@ class OfflineVerifiedItemEdits {
   static final _drafts =
       stringMapStoreFactory.store('personal_item_edit_drafts');
   static final _outbox = stringMapStoreFactory.store('sync_outbox');
+  static final _history =
+      stringMapStoreFactory.store('personal_item_edit_history');
 
   static bool _uuid(String value) =>
       RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
@@ -254,6 +256,110 @@ class OfflineVerifiedItemEdits {
         'sync_state': 'conflict',
       });
     });
+  }
+
+  /// Resolve ONLY an authoritative P0001 conflict (not an unconfirmed
+  /// cache mismatch). Archive the local draft and its rejected/dependent
+  /// events before either keeping the current cloud version or creating a
+  /// brand-new saved event against the freshly reviewed cloud revision.
+  ///
+  /// The server's next CAS still protects against changes after this review.
+  Future<void> resolveDefiniteConflict({
+    required String serverId,
+    required String? expectedCloudRevision,
+    required bool keepLocal,
+  }) async {
+    if (!_uuid(serverId)) throw ArgumentError.value(serverId, 'serverId');
+    if (keepLocal && !_digest(expectedCloudRevision)) {
+      throw const FormatException('A current cloud revision is required');
+    }
+
+    await _db.transaction((txn) async {
+      final draft = await _drafts.record(serverId).get(txn);
+      final cloud = await _cloud.record(serverId).get(txn);
+      if (draft == null || draft['sync_state'] != 'conflict' ||
+          cloud == null ||
+          (expectedCloudRevision != null &&
+              cloud['revision_token'] != expectedCloudRevision)) {
+        throw StateError('No confirmed conflict or cloud version changed');
+      }
+      if (keepLocal && cloud['deleted_at'] != null) {
+        throw StateError('Cannot overwrite a deleted cloud item');
+      }
+
+      final entries = await _outbox.find(
+        txn, finder: Finder(filter: Filter.equals(
+          'kind', 'verified_item_update')),
+      );
+      final affected = entries.where(
+        (entry) => entry.value['record_id'] == serverId,
+      ).toList();
+      if (affected.isEmpty ||
+          !affected.any((entry) => entry.value['state'] == 'conflict') ||
+          affected.any((entry) =>
+              entry.value['state'] != 'conflict' &&
+              (entry.value['state'] != 'pending' ||
+                  (entry.value['attempts'] as int? ?? 0) > 0))) {
+        throw StateError('A possibly committed edit cannot be discarded');
+      }
+
+      final stamp = DateTime.now().toUtc().toIso8601String();
+      final archiveId = const Uuid().v4();
+      // Deliberately preserve full private data locally for later recovery;
+      // this history must be encrypted before public release.
+      await _history.record(archiveId).put(txn, <String, Object?>{
+        'id': archiveId,
+        'server_id': serverId,
+        'resolved_at': stamp,
+        'decision': keepLocal ? 'keep_local' : 'take_cloud',
+        'saved_draft': draft,
+        'superseded_events': affected.map(
+          (e) => Map<String, dynamic>.from(e.value),
+        ).toList(),
+      });
+      for (final entry in affected) {
+        await _outbox.record(entry.key).delete(txn);
+      }
+      if (!keepLocal) {
+        await _drafts.record(serverId).delete(txn);
+        return;
+      }
+
+      final newId = const Uuid().v4();
+      final attributes =
+          Map<String, dynamic>.from(draft['attributes'] as Map);
+      final payload = <String, Object?>{
+        'server_id': serverId,
+        'title': draft['title'],
+        'description': draft['description'],
+        'attributes': attributes,
+        'expected_revision_token': expectedCloudRevision,
+      };
+      await _outbox.record(newId).put(txn, <String, Object?>{
+        'event_id': newId,
+        'kind': 'verified_item_update',
+        'record_id': serverId,
+        'depends_on_event_id': null,
+        'payload': payload,
+        'state': 'pending',
+        'attempts': 0,
+        'created_at': stamp,
+      });
+      await _drafts.record(serverId).put(txn, {
+        ...draft,
+        'base_revision_token': expectedCloudRevision,
+        'last_acked_revision_token': null,
+        'last_event_id': newId,
+        'verified_at': stamp,
+        'sync_state': 'pending_edit',
+      });
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> archivedEdits() async {
+    final entries = await _history.find(_db,
+        finder: Finder(sortOrders: [SortOrder('resolved_at', false)]));
+    return entries.map((r) => Map<String, dynamic>.from(r.value)).toList();
   }
 
   /// A server-side delete or changed remote revision is visible as a review
