@@ -46,7 +46,20 @@ Ein verifizierter Serverkonflikt `P0001` markiert die betroffene lokale Operatio
 
 Bei fehlender Verbindung bleibt das Event `pending` mit derselben ID; es wird bei einem späteren ausdrücklich freigegebenen Upload erneut übertragen. Ein unbekannter Serverfehler führt **nicht** zum Löschen lokaler Daten. Ein serverseitig gelöschtes Objekt kann als Konflikt sichtbar werden, aber niemals den lokalen Entwurf automatisch beseitigen.
 
-Eine vollwertige **manuelle Konfliktauflösung/3-Wege-Zusammenführung** ist noch nicht implementiert. Aktuell gibt es eine schreibgeschützte Gegenüberstellung und eine sichere Sperre gegen unbeabsichtigtes Überschreiben. Die Integration muss zu einem späteren Zeitpunkt eine bewusste Entscheidung samt neuem, gültigem Versionsstand ermöglichen.
+Eine automatische **3-Wege-Zusammenführung einzelner Sachfelder** ist noch nicht implementiert. Für eindeutig vom Server bestätigte Versionskonflikte stehen jedoch bereits zwei ausdrücklich bestätigte Gesamtfassungsentscheidungen mit lokaler Archivierung bereit.
+
+## Bewusste Entscheidung nach einem eindeutigen Serverkonflikt
+
+Der Flutter-Dialog erlaubt inzwischen **nur bei einem tatsächlich vom Server bestätigten Konflikt (`P0001`)** zwei bewusste Optionen:
+
+1. **Cloud-Fassung übernehmen:** Die vorherigen konfliktbehafteten und noch ungesendeten Folgeoperationen werden in einer lokalen Historie gesichert und aus der aktuellen Warteschlange genommen. Die schreibgeschützte Cloud-Kopie wird nicht überschrieben.
+2. **Eigene Fassung behalten:** Die bisherige Ereigniskette wird archiviert. Ein **neuer** unveränderlicher Bearbeitungsauftrag erhält eine neue Event-UUID und die ausdrücklich ausgewählte Cloud-Revisionskennung als Voraussetzung. Beim späteren Upload führt der Server die Versionsprüfung erneut aus; weitere inzwischen eingetroffene Fremdänderungen bleiben geschützt.
+
+Vor jeder Entscheidung erscheint eine Bestätigung. Das lokale Archiv `personal_item_edit_history` speichert die bisherige Fassung und sämtliche verworfenen Event-Payloads, sodass der frühere Stand nachträglich lesbar bleibt. Ein späteres Wiederherstellen aus diesem Archiv ist noch nicht als eigener Workflow implementiert. Solange die lokale Datenbank nicht verschlüsselt ist, ist das Archiv ebenfalls **nicht ausreichend für eine öffentliche Freigabe geschützt**.
+
+**Wichtig:** Eine rein aus zwischengespeicherten Cloud-Daten vermutete Abweichung ist **kein** Beweis dafür, dass ein Server-Edit fehlgeschlagen ist. In diesem Fall sind beide potentiell datenverwerfenden Entscheidungen gesperrt. Ebenso werden abhängige Operationen, deren Upload möglicherweise bereits begonnen hat, nicht automatisch verworfen. Beim serverseitig gelöschten Objekt kann keine alte Fassung mittels Update wiederhergestellt werden; dafür wäre ein separater bewusst bestätigter Neuerfassungsprozess erforderlich.
+
+Die neuen Tests decken beide Entscheidungen, Archivierung, unbestätigte Cache-Konflikte und möglicherweise schon versendete Folgeoperationen ab.
 
 ## Flutter-Implementierung
 
