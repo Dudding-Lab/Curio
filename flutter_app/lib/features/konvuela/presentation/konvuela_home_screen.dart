@@ -24,6 +24,14 @@ final localPersonalItemsProvider =
   },
 );
 
+final localPersonalCollectionsProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>(
+  (ref) async {
+    final store = await ref.watch(localKonvuelaStoreProvider.future);
+    return store.listCollections();
+  },
+);
+
 final personalCollectionsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>(
   (ref) => ref.read(konvuelaRepositoryProvider).listCollections(),
@@ -63,8 +71,9 @@ class KonvuelaHomeScreen extends ConsumerWidget {
         ),
       );
       if (name == null || name.isEmpty) return;
-      await ref.read(konvuelaRepositoryProvider).createCollection(name);
-      ref.invalidate(personalCollectionsProvider);
+      final store = await ref.read(localKonvuelaStoreProvider.future);
+      await store.saveCollection(title: name);
+      ref.invalidate(localPersonalCollectionsProvider);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -96,6 +105,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final collections = ref.watch(personalCollectionsProvider);
+    final localCollections = ref.watch(localPersonalCollectionsProvider);
     final items = ref.watch(personalItemsProvider);
     final localItems = ref.watch(localPersonalItemsProvider);
 
@@ -112,6 +122,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
             tooltip: 'Aktualisieren',
             onPressed: () {
               ref.invalidate(personalCollectionsProvider);
+              ref.invalidate(localPersonalCollectionsProvider);
               ref.invalidate(personalItemsProvider);
               ref.invalidate(localPersonalItemsProvider);
             },
@@ -122,7 +133,24 @@ class KonvuelaHomeScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Meine Sammlungen', style: Theme.of(context).textTheme.titleLarge),
+          Text('Lokale Sammlungen',
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          localCollections.when(
+            data: (rows) => rows.isEmpty
+                ? const ListTile(title: Text('Noch keine lokalen Sammlungen'))
+                : Column(children: rows.map((row) => ListTile(
+                    leading: const Icon(Icons.folder_copy_outlined),
+                    title: Text(row['title']?.toString() ?? 'Unbenannt'),
+                    subtitle: const Text('Lokal gesichert – Cloud-Abgleich ausstehend'),
+                  )).toList()),
+            loading: () => const LinearProgressIndicator(),
+            error: (e, _) => ListTile(
+                title: Text('Lokale Sammlungen nicht verfügbar: $e')),
+          ),
+          const SizedBox(height: 24),
+          Text('Bereits in Supabase gespeicherte Sammlungen',
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           collections.when(
             data: (rows) => rows.isEmpty
