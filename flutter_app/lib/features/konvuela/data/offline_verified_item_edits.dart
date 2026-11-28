@@ -247,13 +247,16 @@ class OfflineVerifiedItemEdits {
       if (serverId is! String) throw StateError('Bad edit record ID');
       final draft = await _drafts.record(serverId).get(txn);
       if (draft == null) throw StateError('Edit draft is missing');
+      final flaggedAt = DateTime.now().toUtc().toIso8601String();
       await _outbox.record(eventId).put(txn, {
         ...event,
         'state': 'conflict',
+        'conflicted_at': flaggedAt,
       });
       await _drafts.record(serverId).put(txn, {
         ...draft,
         'sync_state': 'conflict',
+        'conflicted_at': flaggedAt,
       });
     });
   }
@@ -286,6 +289,18 @@ class OfflineVerifiedItemEdits {
       if (keepLocal && cloud['deleted_at'] != null) {
         throw StateError('Cannot overwrite a deleted cloud item');
       }
+      final flaggedAt = DateTime.tryParse(
+        draft['conflicted_at']?.toString() ?? '',
+      );
+      final remoteSeenAt = DateTime.tryParse(
+        cloud['last_seen_at']?.toString() ?? '',
+      );
+      // Cached cloud data from BEFORE the failed edit are not a valid
+      // conflict resolution basis, regardless of the user's choice.
+      if (flaggedAt == null || remoteSeenAt == null ||
+          !remoteSeenAt.isAfter(flaggedAt)) {
+        throw StateError('Refresh private cloud data after the conflict');
+      }
 
       final entries = await _outbox.find(
         txn, finder: Finder(filter: Filter.equals(
@@ -301,6 +316,14 @@ class OfflineVerifiedItemEdits {
               (entry.value['state'] != 'pending' ||
                   (entry.value['attempts'] as int? ?? 0) > 0))) {
         throw StateError('A possibly committed edit cannot be discarded');
+      }
+      // If the downloaded revision still equals the failed precondition,
+      // it is not fresh enough to base a user decision on.
+      if (affected.any((entry) =>
+          entry.value['state'] == 'conflict' &&
+          (entry.value['payload'] as Map?)?['expected_revision_token'] ==
+              expectedCloudRevision)) {
+        throw StateError('Latest cloud revision has not been downloaded');
       }
 
       final stamp = DateTime.now().toUtc().toIso8601String();
