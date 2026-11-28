@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/konvuela_repository.dart';
+import 'item_capture_screen.dart';
 
 final konvuelaRepositoryProvider = Provider<KonvuelaRepository>(
   (ref) => KonvuelaRepository(Supabase.instance.client),
@@ -61,60 +62,15 @@ class KonvuelaHomeScreen extends ConsumerWidget {
   }
 
   Future<void> _addItem(BuildContext context, WidgetRef ref) async {
-    final titleController = TextEditingController();
-    final descriptionController = TextEditingController();
-    try {
-      final save = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Neues persönliches Objekt'),
-          content: SizedBox(
-            width: 440,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleController,
-                  autofocus: true,
-                  maxLength: 200,
-                  decoration: const InputDecoration(labelText: 'Titel'),
-                ),
-                TextField(
-                  controller: descriptionController,
-                  maxLines: 3,
-                  maxLength: 5000,
-                  decoration: const InputDecoration(labelText: 'Beschreibung (optional)'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Abbrechen'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Speichern'),
-            ),
-          ],
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => ItemCaptureScreen(
+          repository: ref.read(konvuelaRepositoryProvider),
         ),
-      );
-      if (save != true || titleController.text.trim().isEmpty) return;
-      await ref.read(konvuelaRepositoryProvider).createItem(
-        titleController.text,
-        description: descriptionController.text,
-      );
+      ),
+    );
+    if (saved == true) {
       ref.invalidate(personalItemsProvider);
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Objekt konnte nicht erstellt werden: $e')),
-        );
-      }
-    } finally {
-      titleController.dispose();
-      descriptionController.dispose();
     }
   }
 
