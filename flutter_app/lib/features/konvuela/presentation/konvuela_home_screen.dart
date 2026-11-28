@@ -3,10 +3,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/konvuela_repository.dart';
+import '../data/local_konvuela_store.dart';
 import 'item_capture_screen.dart';
 
 final konvuelaRepositoryProvider = Provider<KonvuelaRepository>(
   (ref) => KonvuelaRepository(Supabase.instance.client),
+);
+
+final localKonvuelaStoreProvider = FutureProvider<LocalKonvuelaStore>((ref) async {
+  final userId = Supabase.instance.client.auth.currentUser?.id;
+  if (userId == null) throw StateError('Authentication required');
+  return LocalKonvuelaStore.openForUser(userId);
+});
+
+final localPersonalItemsProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>(
+  (ref) async {
+    final store = await ref.watch(localKonvuelaStoreProvider.future);
+    return store.listItems();
+  },
 );
 
 final personalCollectionsProvider =
@@ -62,15 +77,19 @@ class KonvuelaHomeScreen extends ConsumerWidget {
   }
 
   Future<void> _addItem(BuildContext context, WidgetRef ref) async {
+    final localStore = await ref.read(localKonvuelaStoreProvider.future);
+    if (!context.mounted) return;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => ItemCaptureScreen(
           repository: ref.read(konvuelaRepositoryProvider),
+          localStore: localStore,
         ),
       ),
     );
     if (saved == true) {
       ref.invalidate(personalItemsProvider);
+      ref.invalidate(localPersonalItemsProvider);
     }
   }
 
@@ -78,6 +97,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final collections = ref.watch(personalCollectionsProvider);
     final items = ref.watch(personalItemsProvider);
+    final localItems = ref.watch(localPersonalItemsProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -93,6 +113,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
             onPressed: () {
               ref.invalidate(personalCollectionsProvider);
               ref.invalidate(personalItemsProvider);
+              ref.invalidate(localPersonalItemsProvider);
             },
             icon: const Icon(Icons.refresh),
           ),
@@ -123,7 +144,26 @@ class KonvuelaHomeScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 24),
-          Text('Meine Objekte', style: Theme.of(context).textTheme.titleLarge),
+          Text('Auf diesem Gerät gespeichert',
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          localItems.when(
+            data: (rows) => rows.isEmpty
+                ? const ListTile(title: Text('Noch keine lokalen Objekte'))
+                : Column(
+                    children: rows.map((row) => ListTile(
+                      leading: const Icon(Icons.phone_android),
+                      title: Text(row['title']?.toString() ?? 'Unbenannt'),
+                      subtitle: const Text('Lokal gesichert – Cloud-Abgleich ausstehend'),
+                    )).toList(),
+                  ),
+            loading: () => const LinearProgressIndicator(),
+            error: (e, _) => ListTile(title: Text(
+                'Lokaler Speicher nicht verfügbar: $e')),
+          ),
+          const SizedBox(height: 24),
+          Text('Bereits in Supabase gespeicherte Objekte',
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           items.when(
             data: (rows) => rows.isEmpty
