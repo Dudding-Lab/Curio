@@ -74,6 +74,65 @@ class LocalKonvuelaStore {
     return localId;
   }
 
+  /// An unsent local create has no remote revision yet. It can be revised
+  /// atomically ONLY before the first durable upload-attempt marker. Once any
+  /// transmission might have happened, its event payload must be immutable.
+  Future<void> reviseUnsentItem({
+    required String localId,
+    required String title,
+    required String description,
+    required Map<String, dynamic> attributes,
+  }) async {
+    final cleaned = title.trim();
+    if (cleaned.isEmpty || cleaned.length > 200 ||
+        description.length > 5000) {
+      throw ArgumentError('Invalid item title or description');
+    }
+    final stamp = DateTime.now().toUtc().toIso8601String();
+    await _db.transaction((txn) async {
+      final item = await _items.record(localId).get(txn);
+      final event = await _outbox.record(localId).get(txn);
+      if (item == null || event == null ||
+          item['sync_state'] != 'pending' ||
+          event['kind'] != 'verified_item_create' ||
+          event['record_id'] != localId ||
+          event['state'] != 'pending' ||
+          event['attempts'] != 0 ||
+          event['last_attempt_at'] != null) {
+        throw StateError('Create event already sent or unavailable: '
+            'wait for verified server synchronization before editing');
+      }
+      final updated = <String, Object?>{
+        ...item,
+        'title': cleaned,
+        'description': description,
+        'attributes': attributes,
+        'verified_at': stamp,
+      };
+      await _items.record(localId).put(txn, updated);
+      await _outbox.record(localId).put(txn, {
+        ...event,
+        'payload': updated,
+      });
+    });
+  }
+
+  /// Mark an event BEFORE any network call. A crash after this transaction
+  /// leaves an immutable payload, even when the server reply was lost.
+  Future<void> markSyncAttempt(String eventId) async {
+    await _db.transaction((txn) async {
+      final event = await _outbox.record(eventId).get(txn);
+      if (event == null || event['state'] != 'pending') {
+        throw StateError('Pending sync event missing');
+      }
+      await _outbox.record(eventId).put(txn, {
+        ...event,
+        'attempts': (event['attempts'] as int? ?? 0) + 1,
+        'last_attempt_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    });
+  }
+
   Future<String> saveCollection({
     required String title,
     String description = '',
@@ -181,8 +240,7 @@ class LocalKonvuelaStore {
       if (event == null) return;
       await _outbox.record(eventId).put(txn, {
         ...event,
-        'attempts': (event['attempts'] as int? ?? 0) + 1,
-        'last_attempt_at': DateTime.now().toUtc().toIso8601String(),
+        'last_failure_at': DateTime.now().toUtc().toIso8601String(),
       });
     });
   }
