@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../data/konvuela_repository.dart';
 import '../data/local_konvuela_store.dart';
 import '../data/konvuela_sync_engine.dart';
+import '../data/cloud_preview_service.dart';
 import 'item_capture_screen.dart';
 
 final konvuelaRepositoryProvider = Provider<KonvuelaRepository>(
@@ -40,25 +41,21 @@ final pendingSyncCountProvider =
   return (await store.pendingOperations()).length;
 });
 
-// Remote lists are also keyed by signed-in user: Riverpod must never reuse
-// a previous account's cached results after an auth change.
-final personalCollectionsProvider =
-    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>(
-  (ref, userId) {
-    if (Supabase.instance.client.auth.currentUser?.id != userId) {
-      throw StateError('Account changed before loading collections');
-    }
-    return ref.read(konvuelaRepositoryProvider).listCollections();
-  },
-);
-
-final personalItemsProvider =
-    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>(
-  (ref, userId) {
-    if (Supabase.instance.client.auth.currentUser?.id != userId) {
-      throw StateError('Account changed before loading items');
-    }
-    return ref.read(konvuelaRepositoryProvider).listItems();
+// Remote previews are read-only and cached by authenticated account.
+final cloudPreviewProvider =
+    FutureProvider.autoDispose.family<CloudPreviewState, String>(
+  (ref, userId) async {
+    final client = Supabase.instance.client;
+    final store = await ref.watch(localKonvuelaStoreProvider(userId).future);
+    return CloudPreviewService(
+      store: store,
+      transport: SupabaseCloudPreviewTransport(
+        client: client,
+        repository: ref.read(konvuelaRepositoryProvider),
+        expectedUserId: userId,
+      ),
+      accountIsCurrent: () => client.auth.currentUser?.id == userId,
+    ).load();
   },
 );
 
@@ -129,7 +126,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
       ),
     );
     if (saved == true) {
-      ref.invalidate(personalItemsProvider(userId));
+      ref.invalidate(cloudPreviewProvider(userId));
       ref.invalidate(localPersonalItemsProvider(userId));
       ref.invalidate(pendingSyncCountProvider(userId));
     }
@@ -157,8 +154,8 @@ class KonvuelaHomeScreen extends ConsumerWidget {
     ref.invalidate(localPersonalItemsProvider(userId));
     ref.invalidate(localPersonalCollectionsProvider(userId));
     ref.invalidate(pendingSyncCountProvider(userId));
-    ref.invalidate(personalItemsProvider(userId));
-    ref.invalidate(personalCollectionsProvider(userId));
+    ref.invalidate(cloudPreviewProvider(userId));
+    ref.invalidate(cloudPreviewProvider(userId));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(
         '${report.synchronized} synchronisiert, '
@@ -176,9 +173,10 @@ class KonvuelaHomeScreen extends ConsumerWidget {
         body: Center(child: Text('Bitte erneut anmelden.')),
       );
     }
-    final collections = ref.watch(personalCollectionsProvider(userId));
+    final cloudPreview = ref.watch(cloudPreviewProvider(userId));
+    final collections = cloudPreview.whenData((preview) => preview.collections);
     final localCollections = ref.watch(localPersonalCollectionsProvider(userId));
-    final items = ref.watch(personalItemsProvider(userId));
+    final items = cloudPreview.whenData((preview) => preview.items);
     final localItems = ref.watch(localPersonalItemsProvider(userId));
     final pendingCount = ref.watch(pendingSyncCountProvider(userId));
 
@@ -203,9 +201,9 @@ class KonvuelaHomeScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'Aktualisieren',
             onPressed: () {
-              ref.invalidate(personalCollectionsProvider(userId));
+              ref.invalidate(cloudPreviewProvider(userId));
               ref.invalidate(localPersonalCollectionsProvider(userId));
-              ref.invalidate(personalItemsProvider(userId));
+              ref.invalidate(cloudPreviewProvider(userId));
               ref.invalidate(localPersonalItemsProvider(userId));
               ref.invalidate(pendingSyncCountProvider(userId));
             },
@@ -229,6 +227,28 @@ class KonvuelaHomeScreen extends ConsumerWidget {
               title: Text('Synchronisierungsstatus nicht verfügbar'),
             ),
           ),
+          cloudPreview.when(
+            data: (preview) => ListTile(
+              leading: Icon(preview.isFresh
+                  ? Icons.cloud_done_outlined
+                  : Icons.cloud_off_outlined),
+              title: Text(preview.isFresh
+                  ? 'Cloud-Übersicht abgerufen'
+                  : 'Cloud-Übersicht aus lokalem Zwischenspeicher'),
+              subtitle: Text(
+                'Nur 100 Einträge je Cloud-Abfrage; ältere Cacheeinträge '
+                'können veraltet sein. '
+                '${preview.potentialConflicts} mögliche '
+                'Titel-/Beschreibungsabweichung(en). '
+                'Offline-Änderungen bleiben erhalten.',
+              ),
+            ),
+            loading: () => const LinearProgressIndicator(),
+            error: (e, _) => ListTile(
+              title: const Text('Cloud-Übersicht nicht verfügbar'),
+              subtitle: Text(e.toString()),
+            ),
+          ),
           const Divider(),
           Text('Lokale Sammlungen',
               style: Theme.of(context).textTheme.titleLarge),
@@ -248,7 +268,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
                 title: Text('Lokale Sammlungen nicht verfügbar: $e')),
           ),
           const SizedBox(height: 24),
-          Text('Bereits in Supabase gespeicherte Sammlungen',
+          Text('Cloud-Sammlungen (schreibgeschützte Übersicht)',
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           collections.when(
@@ -266,7 +286,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
               subtitle: Text(e.toString()),
               trailing: IconButton(
                 icon: const Icon(Icons.refresh),
-                onPressed: () => ref.invalidate(personalCollectionsProvider),
+                onPressed: () => ref.invalidate(cloudPreviewProvider(userId)),
               ),
             ),
           ),
@@ -281,7 +301,9 @@ class KonvuelaHomeScreen extends ConsumerWidget {
                     children: rows.map((row) => ListTile(
                       leading: const Icon(Icons.phone_android),
                       title: Text(row['title']?.toString() ?? 'Unbenannt'),
-                      subtitle: const Text('Lokal gesichert – Cloud-Abgleich ausstehend'),
+                      subtitle: Text(row['sync_state'] == 'synced'
+                          ? 'Mit der Cloud synchronisiert'
+                          : 'Lokal gesichert – Cloud-Abgleich ausstehend'),
                     )).toList(),
                   ),
             loading: () => const LinearProgressIndicator(),
@@ -289,7 +311,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
                 'Lokaler Speicher nicht verfügbar: $e')),
           ),
           const SizedBox(height: 24),
-          Text('Bereits in Supabase gespeicherte Objekte',
+          Text('Cloud-Objekte (schreibgeschützte Übersicht)',
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           items.when(
@@ -308,7 +330,7 @@ class KonvuelaHomeScreen extends ConsumerWidget {
               subtitle: Text(e.toString()),
               trailing: IconButton(
                 icon: const Icon(Icons.refresh),
-                onPressed: () => ref.invalidate(personalItemsProvider),
+                onPressed: () => ref.invalidate(cloudPreviewProvider(userId)),
               ),
             ),
           ),
