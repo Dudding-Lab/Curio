@@ -18,7 +18,17 @@ create table kovunela.workspaces (
   name text not null,
   created_by uuid not null references auth.users(id),
   created_at timestamptz not null default now(),
-  unique(kind, created_by)
+  constraint workspaces_kind_check check(kind in ('personal','household'))
+);
+create unique index kv_one_personal_workspace
+  on kovunela.workspaces(created_by) where kind='personal';
+
+create table kovunela.workspace_members (
+  workspace_id uuid not null references kovunela.workspaces(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  role text not null check (role in ('owner','admin','editor','viewer')),
+  joined_at timestamptz not null default now(),
+  primary key (workspace_id,user_id)
 );
 create table kovunela.collections (
   id uuid primary key default gen_random_uuid(),
@@ -45,65 +55,96 @@ create table kovunela.items (
   source_language text
 );
 
--- Synthetic stand-ins solely for smoke-testing the new wrapper RPC.
--- They are NOT the real production creation/validation/catalog functions.
-create function kovunela.create_personal_collection(
-  p_title text, p_description text default ''
-) returns uuid language plpgsql security definer set search_path='' as $$
-declare
-  v_id uuid;
+-- Compatibility fixture. These personal workspace + create routines
+-- intentionally mirror the live Supabase definitions inspected 2026-11-28,
+-- including the per-user workspace owner membership check.
+-- The typed standard-template helper below is still a synthetic stand-in.
+create function kovunela.ensure_personal_workspace()
+returns uuid language plpgsql security definer set search_path='' as $$
+declare v_user uuid := auth.uid(); v_id uuid;
 begin
-  if auth.uid() is null or nullif(trim(p_title),'') is null then
-    raise exception 'Missing auth/title' using errcode='22023';
+  if v_user is null then
+    raise exception 'Authentication required' using errcode='28000';
   end if;
-  insert into kovunela.collections(workspace_id,title,description,created_by)
-  select id,p_title,coalesce(p_description,''),auth.uid()
-  from kovunela.workspaces
-  where kind='personal' and created_by=auth.uid()
-  returning id into v_id;
-  if v_id is null then raise exception 'No personal workspace'; end if;
+  insert into kovunela.workspaces(kind,name,created_by)
+    values('personal','Personal',v_user)
+    on conflict (created_by) where kind='personal' do nothing;
+  select id into v_id from kovunela.workspaces
+    where kind='personal' and created_by=v_user;
+  insert into kovunela.workspace_members(workspace_id,user_id,role)
+    values(v_id,v_user,'owner')
+    on conflict(workspace_id,user_id) do nothing;
+  if not exists(select 1 from kovunela.workspace_members
+    where workspace_id=v_id and user_id=v_user and role='owner') then
+    raise exception 'Workspace membership invalid' using errcode='42501';
+  end if;
   return v_id;
+end;
+$$;
+
+create function kovunela.create_personal_collection(
+  p_title text, p_description text
+) returns uuid language plpgsql security definer set search_path='' as $$
+declare v_uid uuid := auth.uid(); v_ws uuid; v_id uuid;
+begin
+ if v_uid is null then raise exception 'Authentication required' using errcode='28000'; end if;
+ if p_title is null or char_length(btrim(p_title)) not between 1 and 200 then
+   raise exception 'Invalid collection title' using errcode='22023';
+ end if;
+ if p_description is null or char_length(p_description)>5000 then
+   raise exception 'Invalid collection description' using errcode='22023';
+ end if;
+ v_ws := kovunela.ensure_personal_workspace();
+ insert into kovunela.collections(workspace_id,title,description,created_by)
+ values(v_ws,btrim(p_title),btrim(p_description),v_uid) returning id into v_id;
+ return v_id;
 end;
 $$;
 
 create function kovunela.create_personal_item(
-  p_title text, p_description text default ''
+  p_title text, p_description text
 ) returns uuid language plpgsql security definer set search_path='' as $$
-declare
-  v_id uuid;
+declare v_uid uuid := auth.uid(); v_workspace uuid; v_item uuid;
 begin
-  if auth.uid() is null or nullif(trim(p_title),'') is null then
-    raise exception 'Missing auth/title' using errcode='22023';
+  if v_uid is null then
+    raise exception 'Authentication required' using errcode='28000';
   end if;
+  if p_title is null or char_length(btrim(p_title)) not between 1 and 200 then
+    raise exception 'Invalid item title' using errcode='22023';
+  end if;
+  if p_description is null or char_length(p_description) > 5000 then
+    raise exception 'Invalid description' using errcode='22023';
+  end if;
+  v_workspace := kovunela.ensure_personal_workspace();
   insert into kovunela.items(workspace_id,title,description,created_by)
-  select id,p_title,coalesce(p_description,''),auth.uid()
-  from kovunela.workspaces
-  where kind='personal' and created_by=auth.uid()
-  returning id into v_id;
-  if v_id is null then raise exception 'No personal workspace'; end if;
-  return v_id;
+    values(v_workspace,btrim(p_title),btrim(p_description),v_uid)
+    returning id into v_item;
+  return v_item;
 end;
 $$;
 
+-- Remaining stand-in: live typed creation relies on template version tables,
+-- template derivation, field validation and is NOT yet simulated here.
 create function kovunela.create_standard_personal_item(
   p_code text,p_title text,p_description text,p_attributes jsonb
 ) returns uuid language plpgsql security definer set search_path='' as $$
 declare
   v_id uuid;
+  v_ws uuid;
 begin
   if p_code <> 'book' or jsonb_typeof(p_attributes)<>'object' then
     raise exception 'Invalid test template' using errcode='22023';
   end if;
-  if auth.uid() is null or nullif(trim(p_title),'') is null then
-    raise exception 'Missing auth/title' using errcode='22023';
+  if auth.uid() is null or nullif(trim(p_title),'') is null
+      or length(trim(p_title))>200 or p_description is null
+      or length(p_description)>5000 then
+    raise exception 'Invalid auth or item fields' using errcode='22023';
   end if;
+  v_ws := kovunela.ensure_personal_workspace();
   insert into kovunela.items(
     workspace_id,title,description,created_by,attributes)
-  select id,p_title,coalesce(p_description,''),auth.uid(),p_attributes
-  from kovunela.workspaces
-  where kind='personal' and created_by=auth.uid()
+  values(v_ws,btrim(p_title),p_description,auth.uid(),p_attributes)
   returning id into v_id;
-  if v_id is null then raise exception 'No personal workspace'; end if;
   return v_id;
 end;
 $$;
