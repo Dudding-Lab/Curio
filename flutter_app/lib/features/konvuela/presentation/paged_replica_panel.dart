@@ -284,6 +284,19 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
     );
   }
 
+  bool _hasFreshConflictReview(Map? local, Map? remote) {
+    if (local?['sync_state'] != 'conflict' ||
+        remote?['revision_token'] is! String) {
+      return false;
+    }
+    final conflictedAt =
+        DateTime.tryParse(local?['conflicted_at']?.toString() ?? '');
+    final seenAt =
+        DateTime.tryParse(remote?['last_seen_at']?.toString() ?? '');
+    return conflictedAt != null && seenAt != null &&
+        seenAt.isAfter(conflictedAt);
+  }
+
   void _showReview(Map<String, dynamic> review) {
     final local = review['local'] as Map?;
     final cloud = review['remote'] as Map?;
@@ -309,8 +322,13 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
               Text(cloud?['description']?.toString() ?? ''),
               const SizedBox(height: 12),
               const Text('Keine Fassung wird automatisch verworfen. '
-                  'Der Konflikt bleibt erhalten, bis die spätere '
-                  'Zusammenführungsfunktion freigegeben ist.'),
+                  'Die Entscheidung erfordert einen bestätigten '
+                  'Serverkonflikt und eine danach neu abgerufene Cloud-Kopie.'),
+              if (!_hasFreshConflictReview(local, cloud))
+                const Text(
+                  'Bitte zuerst die privaten Cloud-Änderungen erneut '
+                  'herunterladen, bevor eine Fassung übernommen wird.',
+                ),
             ],
           ),
         ),
@@ -319,8 +337,7 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Später entscheiden'),
           ),
-          if (local?['sync_state'] == 'conflict' &&
-              cloud?['revision_token'] is String)
+          if (_hasFreshConflictReview(local, cloud))
             TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
@@ -328,9 +345,8 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
               },
               child: const Text('Cloud-Fassung übernehmen'),
             ),
-          if (local?['sync_state'] == 'conflict' &&
-              cloud?['deleted_at'] == null &&
-              cloud?['revision_token'] is String)
+          if (_hasFreshConflictReview(local, cloud) &&
+              cloud?['deleted_at'] == null)
             FilledButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
