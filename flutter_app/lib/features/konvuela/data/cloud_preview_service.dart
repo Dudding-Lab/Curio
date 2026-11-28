@@ -74,7 +74,7 @@ class CloudPreviewService {
     if (!accountIsCurrent()) {
       throw StateError('Cloud preview account no longer authenticated');
     }
-    if (!refresh) return _cached(isFresh: false);
+    if (!refresh) return await _cached(isFresh: false);
     try {
       final collections = await transport.fetchCollections()
           .timeout(const Duration(seconds: 10));
@@ -87,13 +87,13 @@ class CloudPreviewService {
         items: items,
         collections: collections,
       );
-      return _cached(isFresh: true);
+      return await _cached(isFresh: true);
     } catch (_) {
       // The fallback is only permitted for the SAME authenticated user.
       if (!accountIsCurrent()) {
         throw StateError('Cloud preview account changed');
       }
-      return _cached(isFresh: false);
+      return await _cached(isFresh: false);
     }
   }
 
