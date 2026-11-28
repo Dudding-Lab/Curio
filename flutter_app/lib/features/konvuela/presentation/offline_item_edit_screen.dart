@@ -34,6 +34,7 @@ class _OfflineItemEditScreenState extends State<OfflineItemEditScreen> {
   final _booleans = <String, bool>{};
   final _fieldKinds = <String, String>{};
   bool _loading = true;
+  bool _loadFailed = false;
   bool _saving = false;
   String? _error;
   String? _conflictReason;
@@ -104,7 +105,10 @@ class _OfflineItemEditScreenState extends State<OfflineItemEditScreen> {
         }
       }
     } catch (e) {
-      if (mounted) _error = 'Objekt konnte nicht geladen werden: $e';
+      if (mounted) {
+        _loadFailed = true;
+        _error = 'Objekt konnte nicht geladen werden: $e';
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -132,11 +136,14 @@ class _OfflineItemEditScreenState extends State<OfflineItemEditScreen> {
   }
 
   Future<void> _save() async {
-    if (_saving || _loading || _error != null || _conflictReason != null) {
+    if (_saving || _loading || _loadFailed || _conflictReason != null) {
       return;
     }
     if (Supabase.instance.client.auth.currentUser?.id != widget.userId) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       final attributes = _readAttributes();
       if (widget.serverId != null) {
@@ -194,13 +201,13 @@ class _OfflineItemEditScreenState extends State<OfflineItemEditScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _title,
-                  enabled: _error == null && _conflictReason == null,
+                  enabled: !_loadFailed && _conflictReason == null,
                   maxLength: 200,
                   decoration: const InputDecoration(labelText: 'Titel *'),
                 ),
                 TextField(
                   controller: _description,
-                  enabled: _error == null && _conflictReason == null,
+                  enabled: !_loadFailed && _conflictReason == null,
                   maxLength: 5000,
                   minLines: 1,
                   maxLines: 3,
@@ -211,7 +218,7 @@ class _OfflineItemEditScreenState extends State<OfflineItemEditScreen> {
                 ..._booleans.keys.map((key) => SwitchListTile(
                   title: Text(key),
                   value: _booleans[key] ?? false,
-                  onChanged: _conflictReason == null && _error == null
+                  onChanged: _conflictReason == null && !_loadFailed
                       ? (value) => setState(() => _booleans[key] = value)
                       : null,
                 )),
@@ -219,7 +226,7 @@ class _OfflineItemEditScreenState extends State<OfflineItemEditScreen> {
                   padding: const EdgeInsets.only(top: 8),
                   child: TextField(
                     controller: entry.value,
-                    enabled: _error == null && _conflictReason == null,
+                    enabled: !_loadFailed && _conflictReason == null,
                     keyboardType: _fieldKinds[entry.key] == 'number'
                         ? TextInputType.number
                         : TextInputType.text,
@@ -258,7 +265,7 @@ class _OfflineItemEditScreenState extends State<OfflineItemEditScreen> {
                 ],
                 const SizedBox(height: 18),
                 FilledButton.icon(
-                  onPressed: _saving || _error != null ||
+                  onPressed: _saving || _loadFailed ||
                           _conflictReason != null
                       ? null : _save,
                   icon: const Icon(Icons.save_outlined),
