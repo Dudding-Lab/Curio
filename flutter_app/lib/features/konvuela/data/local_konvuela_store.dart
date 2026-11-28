@@ -131,25 +131,7 @@ class LocalKonvuelaStore {
     required String eventId,
     required String serverId,
   }) async {
-    if (!RegExp(r'^[0-9a-fA-F-]{36}
-
-  /// Retain template definitions for offline use; no global catalog is cached.
-  Future<void> cacheTemplates(List<Map<String, dynamic>> templates) async {
-    await _db.transaction((txn) async {
-      for (final row in templates) {
-        final code = row['code'];
-        if (code is! String || code.isEmpty) continue;
-        await _templates.record(code).put(txn, row);
-      }
-    });
-  }
-
-  Future<List<Map<String, dynamic>>> cachedTemplates() async {
-    final snapshots = await _templates.find(_db);
-    return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
-  }
-}
-).hasMatch(serverId)) {
+    if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(serverId)) {
       throw ArgumentError.value(serverId, 'serverId', 'Expected UUID');
     }
     await _db.transaction((txn) async {
