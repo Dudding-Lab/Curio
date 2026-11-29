@@ -169,6 +169,45 @@ Future<void> main(List<String> args) async {
     )).exists(), isTrue);
   });
 
+  test('POSIX lock is released by OS after owner process crashes',
+      () async {
+    if (!Platform.isLinux) return;
+    final root = await Directory.systemTemp
+        .createTemp('konvuela-flock-process-crash-');
+    addTearDown(() => root.delete(recursive: true));
+    final filename = NativePrivateDatabaseLease.lockPath(
+      directoryPath: root.path,
+      accountId: _d,
+    );
+    // Create the stable inode once. It must survive abrupt termination.
+    final preparatory = await NativePrivateDatabaseLease.acquire(
+      directoryPath: root.path,
+      accountId: _d,
+    );
+    await preparatory.release();
+
+    // Linux runner uses the OS flock utility, which holds an open file
+    // description until a SIGKILL terminates the owning process.
+    final killed = await Process.run('bash', [
+      '-c',
+      r'exec 9<>"$1"; flock -x -n 9 || exit 41; kill -9 $',
+      'flock-test',
+      filename,
+    ]);
+    expect(killed.exitCode, isNot(0), reason: killed.stderr.toString());
+    expect(killed.exitCode, isNot(41),
+        reason: 'Child could not acquire its initial flock');
+    expect(await File(filename).exists(), isTrue);
+
+    // Do not unlink any marker or attempt a TTL-based force unlock: the
+    // kernel must have released the dead process's descriptor already.
+    final reopened = await NativePrivateDatabaseLease.acquire(
+      directoryPath: root.path,
+      accountId: _d,
+    );
+    await reopened.release();
+  });
+
   test('one isolate reuses same live Database and refuses restore',
       () async {
     final root = await Directory.systemTemp.createTemp('konvuela-db-owner-');
