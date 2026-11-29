@@ -61,8 +61,10 @@ class PersonalReplicaProgress {
 /// editable items, collections, pending events, or the global catalog.
 class PagedPersonalReplica {
   PagedPersonalReplica(LocalKonvuelaStore local)
-      : _db = local.internalDatabase;
+      : _local = local,
+        _db = local.internalDatabase;
 
+  final LocalKonvuelaStore _local;
   final Database _db;
   static final _items = stringMapStoreFactory.store('personal_full_cloud_items');
   static final _collections =
@@ -87,17 +89,20 @@ class PagedPersonalReplica {
       kind == 'item' ? _items : _collections;
 
   Future<PersonalReplicaProgress> progress(String kind) async {
+    return _local.withPrivateDatabase((_) async {
     _checkKind(kind);
     final state = await _progress.record(kind).get(_db);
     return PersonalReplicaProgress(
       afterId: state?['after_id'] as String?,
       complete: state?['complete'] == true,
     );
+      });
   }
 
   /// Start a complete rescan after a previously completed pass. Old cached
   /// records stay visible throughout and are never erased by absence alone.
   Future<void> beginRescan(String kind) async {
+    return _local.withPrivateDatabase((_) async {
     _checkKind(kind);
     await _db.transaction((txn) async {
       final changeState = await _changeProgress.record('cursor').get(txn);
@@ -113,6 +118,7 @@ class PagedPersonalReplica {
         'complete': false,
       });
     });
+      });
   }
 
   /// Validates a WHOLE page before applying it. Rows and resume cursor are
@@ -122,6 +128,7 @@ class PagedPersonalReplica {
     required String? requestedAfterId,
     required PersonalCloudPage page,
   }) async {
+    return _local.withPrivateDatabase((_) async {
     _checkKind(kind);
     if (page.entity != kind) {
       throw const FormatException('Wrong entity type in page');
@@ -200,12 +207,14 @@ class PagedPersonalReplica {
         'last_page_at': seenAt,
       });
     });
+      });
   }
 
   Future<List<Map<String, dynamic>>> cachedRecords(
     String kind, {
     bool includeDeleted = false,
   }) async {
+    return _local.withPrivateDatabase((_) async {
     _checkKind(kind);
     final entries = await _storeFor(kind).find(
       _db,
@@ -215,12 +224,14 @@ class PagedPersonalReplica {
         .map((entry) => Map<String, dynamic>.from(entry.value))
         .where((row) => includeDeleted || row['deleted_at'] == null)
         .toList();
+      });
   }
 
   /// A deleted remote record or divergent fields require user review.
   /// Local pending creations have no server ID and are ignored entirely.
   Future<List<Map<String, String>>> potentialConflicts(
       LocalKonvuelaStore local) async {
+    return _local.withPrivateDatabase((_) async {
     final result = <Map<String, String>>[];
     for (final kind in ['item', 'collection']) {
       final cloud = await cachedRecords(kind, includeDeleted: true);
@@ -253,5 +264,6 @@ class PagedPersonalReplica {
       }
     }
     return result;
+      });
   }
 }
