@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:curio/core/router.dart';
 import 'package:curio/core/theme.dart';
+import 'package:curio/features/konvuela/data/offline_factory.dart';
+import 'package:curio/features/konvuela/data/private_account_lifecycle.dart';
+import 'package:curio/features/konvuela/presentation/konvuela_home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,13 +21,51 @@ Future<void> main() async {
   runApp(const ProviderScope(child: CurioApp()));
 }
 
-class CurioApp extends ConsumerWidget {
+class CurioApp extends ConsumerStatefulWidget {
   const CurioApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final router = ref.watch(routerProvider);
+  ConsumerState<CurioApp> createState() => _CurioAppState();
+}
 
+class _CurioAppState extends ConsumerState<CurioApp> {
+  late final PrivateAccountLifecycle _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = PrivateAccountLifecycle(
+      initialAccountId: Supabase.instance.client.auth.currentUser?.id,
+      closeAccount: closeKonvuelaOfflineDatabase,
+      invalidatePrivateProviders: () {
+        if (!mounted) return;
+        // Invalidate all account-scoped snapshots before the old DB closes.
+        ref.invalidate(localKonvuelaStoreProvider);
+        ref.invalidate(localPersonalItemsProvider);
+        ref.invalidate(localPersonalCollectionsProvider);
+        ref.invalidate(pendingSyncCountProvider);
+        ref.invalidate(cloudPreviewProvider);
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AsyncValue<AuthState>>(authStateProvider, (_, next) {
+      if (next is AsyncData<AuthState>) {
+        // Sign-out, replacement sign-in and session expiration all retire
+        // the previous local account. Token refresh is a no-op. On shutdown
+        // failure the native gate quarantines the old handle.
+        unawaited(_lifecycle
+            .onAuthenticatedAccount(next.value.session?.user.id)
+            .catchError((Object _) {
+          // No private values or credentials may be printed from cleanup.
+          // Further local access is already refused by the database gate.
+        }));
+      }
+    });
+
+    final router = ref.watch(routerProvider);
     return MaterialApp.router(
       title: 'Konvuela',
       theme: AppTheme.light,
