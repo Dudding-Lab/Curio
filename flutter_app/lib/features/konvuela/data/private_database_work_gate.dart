@@ -9,7 +9,15 @@ import 'dart:async';
 ///
 /// Not a cross-isolate mutex: native account lock handles process/isolate
 /// exclusivity, and browser multi-tab v2 remains disabled.
+class _AdmittedPrivateOperation {
+  _AdmittedPrivateOperation(this.owner);
+
+  final PrivateDatabaseWorkGate owner;
+  bool active = true;
+}
+
 class PrivateDatabaseWorkGate {
+  static const Object _contextKey = #konvuelaPrivateDatabaseOperation;
   int _active = 0;
   bool _sealed = false;
   Completer<void>? _drained;
@@ -20,13 +28,26 @@ class PrivateDatabaseWorkGate {
   Future<T> run<T>(Future<T> Function() operation) async {
     // Admission is synchronous: no logout can enter between testing the
     // state and registering the operation.
-    if (_sealed) {
+    // An already admitted operation may need a nested local DB call after
+    // shutdown starts (for example a read followed by its transaction).
+    // Its Zone context is valid ONLY while the parent remains active.
+    final parent = Zone.current[_contextKey] as _AdmittedPrivateOperation?;
+    final continuation = parent != null && parent.active &&
+        identical(parent.owner, this);
+    if (_sealed && !continuation) {
       throw StateError('Personal offline database is closing');
     }
     _active++;
+    final context = _AdmittedPrivateOperation(this);
     try {
-      return await operation();
+      return await runZoned<Future<T>>(
+        operation,
+        zoneValues: {_contextKey: context},
+      );
     } finally {
+      // A detached, unawaited task cannot use a completed parent's context
+      // to bypass the closing barrier at a later time.
+      context.active = false;
       _active--;
       if (_active == 0) {
         final waiting = _drained;
