@@ -13,13 +13,19 @@ Future<Database> openKonvuelaOfflineDatabase(String userId) async {
   final directory = await getApplicationSupportDirectory();
   // userId is sourced from authenticated Supabase Auth UUID, not user input.
   final legacyPath = p.join(directory.path, 'konvuela_${userId}_v1.db');
+  final encryptedPath = p.join(directory.path, 'konvuela_${userId}_v2.db');
   if (!_encryptedLocalEnabled) {
+    // Switching the build flag off after a successful v2 migration must
+    // never silently reopen an outdated v1 and hide newly saved offline edits.
+    if (await databaseFactoryIo.databaseExists(encryptedPath)) {
+      throw StateError('Encrypted local database exists; enable v2 to open it');
+    }
     return databaseFactoryIo.openDatabase(legacyPath);
   }
   return openEncryptedKonvuelaDatabase(
     factory: databaseFactoryIo,
     legacyPath: legacyPath,
-    encryptedPath: p.join(directory.path, 'konvuela_${userId}_v2.db'),
+    encryptedPath: encryptedPath,
     accountId: userId,
     vault: const PlatformKonvuelaKeyVault(),
   );
