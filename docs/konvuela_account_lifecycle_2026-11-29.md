@@ -38,7 +38,7 @@ Der native Plattformadapter `offline_factory_io.dart` delegiert über `closeKonv
 
 `main.dart` bindet den Lifecycle an den vorhandenen `Supabase.auth.onAuthStateChange`-basierten Riverpod-Auth-Stream. Die in `konvuela_home_screen.dart` registrierte `localKonvuelaStoreProvider` prüft das aktuell authentifizierte Nutzerkonto **vor und nach** einer asynchronen Datenbanköffnung und gibt bei Kontowechsel kein privates DB-Objekt an einen falschen Provider zurück. `household_list_screen.dart` wartet beim expliziten Logout nach `auth.signOut()` zusätzlich auf den lokalen, nichtdestruktiven DB-Abschluss.
 
-Alle persönlichen Cloud-Preview-, Sammlungs-, Objekt- und Outbox-Zähler-Provider werden bei Identitätswechsel invalidiert. Die Authentifizierung und das lokale Datenbankende sind zwei getrennte Schritte: Wenn der lokale Abschluss fehlschlägt, bleibt die alte DB für diesen Prozess gesperrt und es gibt keine automatische Wiederherstellung oder unsichtbare Löschung.
+Alle persönlichen Cloud-Preview-, Sammlungs-, Objekt- und Outbox-Zähler-Provider werden bei Identitätswechsel invalidiert. Die Recovery-Oberfläche `private_recovery_screen.dart` entfernt bei Identitätswechsel außerdem eingegebene Passphrasen, Archivprüfwerte und den ausgewählten, separat angelegten verschlüsselten Archivpuffer; letzterer wird soweit in Dart möglich vor dem Freigeben überschrieben. Eine garantierte Speicherlöschung über alle VM-Kopien ist dadurch **nicht** belegt. Die Authentifizierung und das lokale Datenbankende sind zwei getrennte Schritte: Wenn der lokale Abschluss fehlschlägt, bleibt die alte DB für diesen Prozess gesperrt und es gibt keine automatische Wiederherstellung oder unsichtbare Löschung.
 
 ## Neue Regressionstests
 
