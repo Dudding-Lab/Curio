@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:go_router/go_router.dart';
+import 'package:curio/features/konvuela/data/offline_factory.dart';
 
 final householdsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
   final supabase = Supabase.instance.client;
@@ -56,6 +57,28 @@ class HouseholdListScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _signOut(BuildContext context) async {
+    final client = Supabase.instance.client;
+    final retiringId = client.auth.currentUser?.id;
+    try {
+      await client.auth.signOut();
+      // Auth-state listener performs the same cleanup automatically for
+      // expired/replaced sessions; duplicate close calls safely join.
+      if (retiringId != null) {
+        await closeKonvuelaOfflineDatabase(retiringId);
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(
+            'Abmeldung oder lokale Bereinigung unvollständig. '
+            'Bitte App neu starten, bevor private Daten erneut geöffnet werden.',
+          )),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final householdsAsync = ref.watch(householdsProvider);
@@ -82,7 +105,7 @@ class HouseholdListScreen extends ConsumerWidget {
           ),
           IconButton(
             icon: const Icon(Icons.logout),
-            onPressed: () => Supabase.instance.client.auth.signOut(),
+            onPressed: () => _signOut(context),
           ),
           IconButton(
             icon: const Icon(Icons.refresh),
