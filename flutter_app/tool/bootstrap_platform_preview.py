@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Generate one disposable Flutter runner, preserving Konvuela's Dart sources.
+
+This is a reproducible *preview* scaffold, NOT a signed production runner.
+Requires a verified Flutter SDK and Python 3 (standard library only).
+Use from a clean checkout; generated native folders are deliberately not
+committed. Never supply real Supabase credentials to preview build jobs.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+
+PROJECT = Path(__file__).resolve().parents[1]
+SUPPORTED = {
+    "android": "android/app/src/main/AndroidManifest.xml",
+    "ios": "ios/Runner/Info.plist",
+    "web": "web/index.html",
+}
+PROTECTED = (
+    "pubspec.yaml",
+    "lib/main.dart",
+    "lib/core/router.dart",
+    "lib/features/konvuela/data/offline_factory.dart",
+)
+ORGANIZATION = "app.konvuela"
+FLUTTER_PROJECT_NAME = "curio"  # Legacy Dart package name, not app branding.
+DISPLAY_NAME = "Konvuela"
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def replace_once(content: str, pattern: str, new: str, path: Path) -> str:
+    result, count = re.subn(pattern, new, content, count=1)
+    if count != 1:
+        raise RuntimeError(f"Unexpected Flutter template at {path.name}: {pattern}")
+    return result
+
+
+def brand_android() -> None:
+    path = PROJECT / SUPPORTED["android"]
+    content = path.read_text()
+    content = replace_once(
+        content, r'android:label="[^"]+"',
+        'android:label="Konvuela"', path,
+    )
+    # Release builds must explicitly request networking for Supabase.
+    # The debug runner has its own Internet permission, which is not enough.
+    if 'android.permission.INTERNET' not in content:
+        content = replace_once(
+            content, r"(<manifest\\b[^>]*>)",
+            r'\\1\n    <uses-permission android:name="android.permission.INTERNET"/>',
+            path,
+        )
+    path.write_text(content)
+    if content.count('android.permission.INTERNET') != 1:
+        raise RuntimeError("Expected exactly one main-manifest Internet permission")
+
+
+def brand_web() -> None:
+    manifest_path = PROJECT / "web/manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["name"] = DISPLAY_NAME
+    manifest["short_name"] = DISPLAY_NAME
+    manifest["description"] = "Sammlungen und Objekte gemeinsam organisieren"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+    )
+    index = PROJECT / SUPPORTED["web"]
+    text = index.read_text()
+    text = replace_once(text, r"<title>[^<]*</title>", "<title>Konvuela</title>", index)
+    text = re.sub(
+        r'(<meta name="apple-mobile-web-app-title" content=")[^"]*(")',
+        r'\\1Konvuela\\2', text,
+    )
+    index.write_text(text)
+
+
+def brand_ios() -> None:
+    path = PROJECT / SUPPORTED["ios"]
+    with path.open("rb") as source:
+        info = plistlib.load(source)
+    info["CFBundleDisplayName"] = DISPLAY_NAME
+    info["CFBundleName"] = DISPLAY_NAME
+    # iOS privacy strings required for the app's image_picker pathways.
+    info["NSCameraUsageDescription"] = (
+        "Konvuela verwendet die Kamera, um Objekte deiner Sammlung zu fotografieren."
+    )
+    info["NSPhotoLibraryUsageDescription"] = (
+        "Konvuela verwendet ausgewählte Fotos, um deine Objekte zu dokumentieren."
+    )
+    with path.open("wb") as output:
+        plistlib.dump(info, output, sort_keys=False)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("platform", choices=sorted(SUPPORTED))
+    args = parser.parse_args()
+
+    os.chdir(PROJECT)
+    if not (PROJECT / "pubspec.yaml").exists():
+        raise RuntimeError("Expected existing Konvuela Flutter app")
+    pubspec = (PROJECT / "pubspec.yaml").read_text()
+    if not re.search(r"(?m)^name:\\s+curio\\s*$", pubspec):
+        raise RuntimeError("Legacy Dart project name changed; update bootstrap intentionally")
+    platform_folder = PROJECT / args.platform
+    if platform_folder.exists():
+        raise RuntimeError(
+            f"{args.platform}/ already exists: refusing to overwrite hand-edited native files"
+        )
+
+    before = {file: digest(PROJECT / file) for file in PROTECTED}
+    subprocess.run(
+        [
+            "flutter", "create", f"--platforms={args.platform}",
+            f"--org={ORGANIZATION}", f"--project-name={FLUTTER_PROJECT_NAME}",
+            "--no-pub", ".",
+        ],
+        check=True,
+        cwd=PROJECT,
+    )
+    for filename, expected in before.items():
+        if digest(PROJECT / filename) != expected:
+            raise RuntimeError(f"flutter create unexpectedly changed {filename}")
+    if not (PROJECT / SUPPORTED[args.platform]).exists():
+        raise RuntimeError(f"Missing generated {args.platform} platform runner")
+
+    {
+        "android": brand_android,
+        "ios": brand_ios,
+        "web": brand_web,
+    }[args.platform]()
+    print(
+        f"Konvuela {args.platform} preview scaffold generated; "
+        "existing Flutter application sources unchanged. NOT RELEASE SIGNED."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
