@@ -19,7 +19,7 @@ class AppearanceScreen extends ConsumerWidget {
     final state = ref.watch(appearanceProvider(accountId));
     final controller = ref.read(appearanceProvider(accountId).notifier);
     final preferences = state.preferences;
-    final enabled = !state.loading && !state.saving && !state.loadFailed;
+    final enabled = !state.loading && !state.saving && !state.syncing && !state.loadFailed;
     final brightness = Theme.of(context).brightness;
     return Scaffold(
       appBar: AppBar(title: const Text('Einstellungen · Darstellung')),
@@ -78,7 +78,7 @@ class AppearanceScreen extends ConsumerWidget {
                       : null,
                 ),
               const SizedBox(height: 24),
-              if (state.loading || state.saving) const LinearProgressIndicator(),
+              if (state.loading || state.saving || state.syncing) const LinearProgressIndicator(),
               if (state.loadFailed) ...[
                 const Text('Darstellung konnte nicht geladen werden.'),
                 TextButton(onPressed: controller.load, child: const Text('Erneut laden')),
@@ -90,7 +90,18 @@ class AppearanceScreen extends ConsumerWidget {
                   child: const Text('Erneut speichern'),
                 ),
               ],
-              const Text('Die Darstellung wird für dieses Konto auf diesem Gerät gespeichert. Geräteübergreifender Abgleich ist noch nicht aktiviert.'),
+              if (appearanceSyncEnabled) ...[
+                Text(state.pendingCount == 0
+                    ? 'Keine lokal ausstehenden Änderungen.'
+                    : '${state.pendingCount} Änderung(en) warten auf Abgleich.'),
+                if (state.syncFailed)
+                  const Text('Abgleich nicht möglich. Die lokalen Einstellungen bleiben erhalten.'),
+                TextButton(
+                  onPressed: enabled && !state.saveFailed ? controller.sync : null,
+                  child: const Text('Jetzt abgleichen'),
+                ),
+              ] else
+                const Text('Die Darstellung wird für dieses Konto auf diesem Gerät gespeichert. Geräteübergreifender Abgleich ist noch nicht aktiviert.'),
               const SizedBox(height: 16),
               OutlinedButton(
                 onPressed: enabled
