@@ -9,6 +9,7 @@ import '../data/cloud_preview_service.dart';
 import 'item_capture_screen.dart';
 import 'offline_item_edit_screen.dart';
 import 'paged_replica_panel.dart';
+import 'private_recovery_screen.dart';
 
 final konvuelaRepositoryProvider = Provider<KonvuelaRepository>(
   (ref) => KonvuelaRepository(Supabase.instance.client),
@@ -165,6 +166,28 @@ class KonvuelaHomeScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _backupOfflineData(
+    BuildContext context,
+    WidgetRef ref,
+    String userId,
+  ) async {
+    if (Supabase.instance.client.auth.currentUser?.id != userId) return;
+    final store = await ref.read(localKonvuelaStoreProvider(userId).future);
+    if (!context.mounted ||
+        Supabase.instance.client.auth.currentUser?.id != userId) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => PrivateRecoveryScreen(
+          key: ValueKey(userId),
+          userId: userId,
+          backupDatabase: store.internalDatabase,
+        ),
+      ),
+    );
+  }
+
   Future<void> _syncNow(
     BuildContext context,
     WidgetRef ref,
@@ -216,6 +239,15 @@ class KonvuelaHomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Konvuela – Persönlicher Bereich'),
         actions: [
+          if (const bool.fromEnvironment(
+                'KONVUELA_RECOVERY_UI_ENABLED', defaultValue: false) &&
+              const bool.fromEnvironment(
+                'KONVUELA_ENCRYPTED_LOCAL_DB_ENABLED', defaultValue: false))
+            IconButton(
+              tooltip: 'Private Sicherung (Testmodus)',
+              icon: const Icon(Icons.enhanced_encryption_outlined),
+              onPressed: () => _backupOfflineData(context, ref, userId),
+            ),
           // Deliberately off by default. The new RPC exists only as a
           // migration proposal pending backup, review and server deployment.
           if (const bool.fromEnvironment('KONVUELA_SYNC_ENABLED',
