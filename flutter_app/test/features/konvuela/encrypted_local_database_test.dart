@@ -143,7 +143,7 @@ void main() {
         accountId: _user,
         vault: vault,
       ),
-      throwsA(isA<Exception>()),
+      throwsStateError,
     );
     vault.keys[_user] = savedKey;
     final restored = await openEncryptedKonvuelaDatabase(
