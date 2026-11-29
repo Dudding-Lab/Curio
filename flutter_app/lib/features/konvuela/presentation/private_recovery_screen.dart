@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sembast/sembast.dart';
@@ -27,6 +29,7 @@ class _PrivateRecoveryScreenState extends State<PrivateRecoveryScreen> {
   final _passphrase = TextEditingController();
   final _confirmPassphrase = TextEditingController();
   late final PrivateRecoverySession _session;
+  late final StreamSubscription<AuthState> _authSubscription;
   SavedRecoveryCheckpoint? _saved;
   RecoveryFilePreview? _restorePreview;
   bool _busy = false;
@@ -45,10 +48,34 @@ class _PrivateRecoveryScreenState extends State<PrivateRecoveryScreen> {
       accountIsCurrent: (accountId) =>
           Supabase.instance.client.auth.currentUser?.id == accountId,
     );
+    _authSubscription =
+        Supabase.instance.client.auth.onAuthStateChange.listen((event) {
+      if (event.session?.user.id != widget.userId) {
+        // The previous account must not leave an unencrypted passphrase or
+        // selected recovery archive in a mounted route after sign-out.
+        _clearSensitiveInputs();
+        if (mounted) setState(() {});
+      }
+    });
+  }
+
+  void _clearSensitiveInputs() {
+    _passphrase.clear();
+    _confirmPassphrase.clear();
+    _saved = null;
+    final preview = _restorePreview;
+    _restorePreview = null;
+    // Best-effort zeroing of the separately allocated selected archive;
+    // the VM may retain copies, so this is not a hardware memory wipe.
+    if (preview != null) {
+      preview.bytes.fillRange(0, preview.bytes.length, 0);
+    }
   }
 
   @override
   void dispose() {
+    unawaited(_authSubscription.cancel());
+    _clearSensitiveInputs();
     _passphrase.dispose();
     _confirmPassphrase.dispose();
     super.dispose();
