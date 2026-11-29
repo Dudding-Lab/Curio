@@ -25,12 +25,10 @@ SUPPORTED = {
     "ios": "ios/Runner/Info.plist",
     "web": "web/index.html",
 }
-PROTECTED = (
-    "pubspec.yaml",
-    "lib/main.dart",
-    "lib/core/router.dart",
-    "lib/features/konvuela/data/offline_factory.dart",
-)
+# Preserve all existing Flutter source, tests and visual assets, including
+# future approved brand-kit files. Platform generation must not redesign them.
+PROTECTED_FILES = ("pubspec.yaml", "pubspec.lock", "analysis_options.yaml", "l10n.yaml")
+PROTECTED_TREES = ("lib", "test", "integration_test", "assets", "fonts", "tool")
 ORGANIZATION = "app.konvuela"
 FLUTTER_PROJECT_NAME = "curio"  # Legacy Dart package name, not app branding.
 DISPLAY_NAME = "Konvuela"
@@ -38,6 +36,29 @@ DISPLAY_NAME = "Konvuela"
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def protected_snapshot(project: Path) -> dict[str, str]:
+    paths = [project / name for name in PROTECTED_FILES
+             if (project / name).is_file()]
+    for name in PROTECTED_TREES:
+        folder = project / name
+        if folder.is_dir():
+            paths.extend(
+                path for path in folder.rglob("*")
+                if path.is_file()
+                and "__pycache__" not in path.parts
+                and path.suffix != ".pyc"
+            )
+    return {path.relative_to(project).as_posix(): digest(path)
+            for path in sorted(paths)}
+
+
+def verify_protected_snapshot(project: Path, before: dict[str, str]) -> None:
+    for filename, expected in before.items():
+        path = project / filename
+        if not path.is_file() or digest(path) != expected:
+            raise RuntimeError(f"flutter create unexpectedly changed {filename}")
 
 
 def replace_once(content: str, pattern: str, new, path: Path) -> str:
@@ -180,7 +201,7 @@ def main() -> int:
             f"{args.platform}/ already exists: refusing to overwrite hand-edited native files"
         )
 
-    before = {file: digest(PROJECT / file) for file in PROTECTED}
+    before = protected_snapshot(PROJECT)
     subprocess.run(
         [
             "flutter", "create", f"--platforms={args.platform}",
@@ -190,9 +211,7 @@ def main() -> int:
         check=True,
         cwd=PROJECT,
     )
-    for filename, expected in before.items():
-        if digest(PROJECT / filename) != expected:
-            raise RuntimeError(f"flutter create unexpectedly changed {filename}")
+    verify_protected_snapshot(PROJECT, before)
     if not (PROJECT / SUPPORTED[args.platform]).exists():
         raise RuntimeError(f"Missing generated {args.platform} platform runner")
 
@@ -201,6 +220,7 @@ def main() -> int:
         "ios": brand_ios,
         "web": brand_web,
     }[args.platform]()
+    verify_protected_snapshot(PROJECT, before)
     print(
         f"Konvuela {args.platform} preview scaffold generated; "
         "existing Flutter application sources unchanged. NOT RELEASE SIGNED."
