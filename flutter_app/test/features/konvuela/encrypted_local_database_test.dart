@@ -133,6 +133,23 @@ void main() {
         'Meine ungesendete Fassung');
     await reopened.close();
 
+    // A different but syntactically valid key must never decode the old
+    // authenticated records or make the database appear empty.
+    vault.keys[_user] = base64Encode(List<int>.filled(32, 42));
+    await expectLater(
+      openEncryptedKonvuelaDatabase(
+        factory: factory,
+        legacyPath: _legacy,
+        encryptedPath: _encrypted,
+        accountId: _user,
+        vault: vault,
+      ),
+      throwsA(isA<Exception>()),
+    );
+    vault.keys[_user] = savedKey;
+    expect(await factory.databaseExists(_legacy), isTrue);
+    expect(await factory.databaseExists(_encrypted), isTrue);
+
     // Loss of OS-backed key must not result in silently creating a new DB.
     vault.keys.remove(_user);
     await expectLater(
