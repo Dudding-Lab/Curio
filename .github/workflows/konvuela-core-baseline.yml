@@ -1,0 +1,62 @@
+name: Core baseline candidate parity (disposable PostgreSQL)
+on:
+  pull_request:
+    paths:
+      - 'supabase/recovered_history/**'
+      - 'supabase/tools/**'
+      - 'supabase/tests/**'
+      - 'docs/baselines/**'
+      - '.github/workflows/konvuela-core-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: konvuela_history_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d konvuela_history_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: konvuela_history_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate core baseline from verified originals
+        run: python3 supabase/tools/build_core_baseline.py --output "${RUNNER_TEMP}/core-baseline.sql"
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Initialize disposable fixture and apply candidate
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/recovered_history_prefix_bootstrap.sql
+          psql -X -v ON_ERROR_STOP=1 -f "${RUNNER_TEMP}/core-baseline.sql"
+      - name: Compare selected actual schema definitions
+        run: |
+          set -euo pipefail
+          psql -X --csv -v ON_ERROR_STOP=1 -f supabase/tools/current_core_schema_fingerprints.sql > "${RUNNER_TEMP}/core-actual.csv"
+          python3 supabase/tools/compare_core_baseline.py "${RUNNER_TEMP}/core-actual.csv"
+      - name: Verify core behavior with two synthetic accounts
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/recovered_history_prefix_contract.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/recovered_history_extended_contract.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/core_baseline_catalog_contract.sql

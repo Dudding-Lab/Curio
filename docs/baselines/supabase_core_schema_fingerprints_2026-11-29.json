@@ -1,0 +1,363 @@
+{
+  "captured": "2026-11-29",
+  "source_project_ref": "tgawxheqrcqhcvxaexvd",
+  "scope": "kovunela and kovunela_catalog tables; private routines and public kv_ routines only",
+  "objects": [
+    {
+      "kind": "routine",
+      "object_key": "kovunela.add_personal_item_to_collection(p_item_id uuid, p_collection_id uuid)",
+      "sha256": "e658a9280cc6077380065f9b93140e52ba55ab6314222d2165647a6db6200453"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.configure_personal_template(p_template_id uuid, p_presentation jsonb)",
+      "sha256": "3d92ecd7ae8c86021c4e1368219face7dcc922d18bdac668d574a1e1bb66b76c"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.copy_shared_template(p_template_id uuid, p_target_workspace_id uuid)",
+      "sha256": "13b876abd8331b2c4462bc8a0e24e78d6a892154a5b438b3a9a9c9ea2ec2dbc3"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.create_personal_category(p_code text, p_label text)",
+      "sha256": "df3b090ff8c018565d2799c35120ffd989c774f52380fbffffdb3571d55b5ba8"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.create_personal_collection(p_title text, p_description text)",
+      "sha256": "473244c57a09ae573bb3c40ad65c01afbec7827419d34d7468fc64eab0aaaf84"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.create_personal_item(p_title text, p_description text)",
+      "sha256": "3df005f12b6efe7c02dcf85bcb7da321e860dd6894ddc04cad164aba82da99c7"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.create_personal_object_type(p_title text, p_fields jsonb)",
+      "sha256": "d8bf4003325127071b3c0bcdb1437f46702184bef0af6c587a1db2558ec5d54e"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.create_standard_personal_item(p_standard_code text, p_title text, p_description text, p_attributes jsonb)",
+      "sha256": "9053b2c0726c6533acfe89c8a77674f5745ef54a906f5af17b587a44070e45e0"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.create_typed_personal_item(p_title text, p_description text, p_category_id uuid, p_template_version_id uuid, p_attributes jsonb)",
+      "sha256": "b758f937c0e03ef060210fe02d322716281c3695065457437f1c8f0a52f3836f"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.derive_standard_template(p_standard_id uuid, p_title text, p_added_fields jsonb)",
+      "sha256": "e8641a2c21df531caf236093b9f3934254bdf355faa78272fbc43beed06d009c"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.ensure_personal_workspace()",
+      "sha256": "24bac8add2b4e1d56cdf51b2096512e5d8a45512225aed6a0472dfb9d6ddd14c"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.get_personal_template_presentation(p_template_id uuid)",
+      "sha256": "0773107f9e71783e4f85bcfce85dfbe89562b1758e47841eca942a7a0e092345"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.list_personal_categories()",
+      "sha256": "e7d1485c3e94c8bb0682226d775c9e4928f3e7a1ed3bea286d8b19498a02b7a1"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.list_personal_collections()",
+      "sha256": "708652d22b98cc2307534ec2fa9ef830b5e88f01525e368130aaaf9e57614833"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.list_personal_items()",
+      "sha256": "8079544d67de2387e5a8e35801f6e6933fd27aa30e0a7eac77ff22f5c93bc8ed"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.list_personal_object_types()",
+      "sha256": "a1a08a9fcc685476a484de480d171cd70fdde70a4711b28da58065f8885102ee"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.list_shared_templates(p_workspace_id uuid)",
+      "sha256": "85486e712e19f78c5ac9a50b54fba02e9606e63ff83481c5a57cec28b2f714d8"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.list_standard_templates()",
+      "sha256": "0900b08785442ba20fb5ebf308a3a55afc9e78be13366d73a6ca0c7b3c8ddc52"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.reserve_vision_quota()",
+      "sha256": "1ef25ea81b8f2fb3d3223e3fb93104f4399628fead53f71763761c42cf2b154a"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.revoke_personal_template_share(p_template_id uuid, p_target_workspace_id uuid)",
+      "sha256": "b523dcd62d96c0d546492902e399fdd7516afd0ce7e98b63a1e69b0b7d1dcd5f"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.share_personal_template(p_template_id uuid, p_target_workspace_id uuid)",
+      "sha256": "791049994a9850b6dd93095862af35ffd23266f476d90267cfeb351c994946ce"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela.transfer_owned_template(p_template_id uuid, p_target_workspace_id uuid, p_move boolean)",
+      "sha256": "229b6089b44ed8189eb680d9d5e7be7feeb15c2c72a3ade86c9b3e63128f7ee3"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela_catalog.canonical_isbn13(p_raw text)",
+      "sha256": "9c25963fce053e62c6c66a581d2c1ad52c1d47bc04fc3e41090b047ca4b7cb82"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela_catalog.enqueue_item_contribution()",
+      "sha256": "bba4c02bbdeecfd3908578799e564871d5093a22760eb713cbbfca4d891bcf35"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela_catalog.process_contribution_batch(p_limit integer)",
+      "sha256": "38a8ae82521bceea25178fa61b7cc4a41cedb24eb6843f4935775cd2043b7d99"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela_catalog.refresh_identifier_review_groups()",
+      "sha256": "cb6ef12e8d1242d811499aa393c2289539ee4b571050b8d451c5dbbc20be581a"
+    },
+    {
+      "kind": "routine",
+      "object_key": "kovunela_catalog.valid_identifier(p_type text, p_value text)",
+      "sha256": "3f24338f1547a3fe9eef6e318267d4309316934f3570ce03af25fbd5b28cc426"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_add_personal_item_to_collection(p_item_id uuid, p_collection_id uuid)",
+      "sha256": "e28034cabdb0949fdc8e5cdc070b016280c71e616c9a28b0d943454f89077a4d"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_catalog_lookup(p_identifier_type text, p_identifier text)",
+      "sha256": "ed32225f8366e5bd9834873dd71c0db5a35fae3790d48f37e213227faf55f6fd"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_configure_personal_template(p_template_id uuid, p_presentation jsonb)",
+      "sha256": "b3a7df41c2f92fc3ec0807608da4bb5c6946d8d9b65c3b9b01c5f9ad9d9ef0eb"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_confirm_item_catalog_contribution(p_item_id uuid)",
+      "sha256": "f33246185a8869179c7a7e3fea741b5af9c9e51a926bb49fa40bbe3463010dcc"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_copy_owned_template(p_template_id uuid, p_target_workspace_id uuid)",
+      "sha256": "7b125e5622b762f329d88d81c15a18edf2f40bdb5e39bde1fff082cd794d559b"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_copy_shared_template(p_template_id uuid, p_target_workspace_id uuid)",
+      "sha256": "31f9c424a3e6ed962b0f8c6b104b4244a1392c40b43e2294383327bc9d0e7374"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_create_personal_category(p_code text, p_label text)",
+      "sha256": "63a5884819e96ae75323b9eb47fb9db2f587dbf6d31d5aa0379eeae002eff8de"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_create_personal_collection(p_title text, p_description text)",
+      "sha256": "8a0e40fe0c4c79cf93881b4307c376abc9a8eeb91e249d2ac20730a677ea3f66"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_create_personal_item(p_title text, p_description text)",
+      "sha256": "8124898ac3c91cd7f7491465f44bd58e9f40fa4f46a2e4a499e14af14a7ed8c4"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_create_personal_object_type(p_title text, p_fields jsonb)",
+      "sha256": "839048d8962de6cca304e73c0152a1da26c6eb43f89ba0b08e9fd62df2d483f1"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_create_standard_personal_item(p_standard_code text, p_title text, p_description text, p_attributes jsonb)",
+      "sha256": "95058154cb3602fa7b1263eaf47e7d11ec0cabcc5d3e1faef69b08d28fe3503c"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_create_typed_personal_item(p_title text, p_description text, p_category_id uuid, p_template_version_id uuid, p_attributes jsonb)",
+      "sha256": "4d7dab0fda81b738940f823120a1426d7ac0ca65902312cf96a338f5324b27f7"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_derive_standard_template(p_standard_id uuid, p_title text, p_added_fields jsonb)",
+      "sha256": "c03551c3dd85415c4381a555ac727ed863a133994c4ce88bc1eada849d327142"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_get_personal_template_presentation(p_template_id uuid)",
+      "sha256": "db9a623270fd95514f83b7f1541e62a8efd70857168da66e525f6527a81f16b0"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_list_personal_categories()",
+      "sha256": "060432abe78c35cee8973bab00d4b770c2a200db99a05d661be5450b61051d96"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_list_personal_collections()",
+      "sha256": "00616188be5c37817965153bef16220df6d72431337983db0ac706b421aad547"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_list_personal_items()",
+      "sha256": "b79da0bdf89f902a327bef7f86aa646ad1a061644aaadaa3c559d8b46062c75c"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_list_personal_object_types()",
+      "sha256": "b7255281ec9357a3dc3a3666293ef2322f45c803623f1d128f8657868a380aaa"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_list_shared_templates(p_workspace_id uuid)",
+      "sha256": "b6c3f9a0ac0d918d9e54a912a4e1f09be6f87652cb19a626989af539575d48f9"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_list_standard_templates()",
+      "sha256": "5fd6f9e6319811a404671da1c268c75aebe8dcbf87f57fdae01aa5edc9b27097"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_move_owned_template(p_template_id uuid, p_target_workspace_id uuid)",
+      "sha256": "1980ce519a7619e99baad33b118f199018a16cfb7aec97319aab045bb77fba8a"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_reserve_vision_quota()",
+      "sha256": "0166870d263dc94ed2700a59c21a759dd6d8ea3f7f5615e77e0a210370d899dc"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_revoke_personal_template_share(p_template_id uuid, p_target_workspace_id uuid)",
+      "sha256": "4af18e44fdc4bc7c77b5952f5d5a999b793b2f4478325c4387edb39a9c3a7232"
+    },
+    {
+      "kind": "routine",
+      "object_key": "public.kv_share_personal_template(p_template_id uuid, p_target_workspace_id uuid)",
+      "sha256": "a855292713ff5f748254ec007cca2f7fde9b316def989554a13cb80d0dda886c"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.categories",
+      "sha256": "a15888aec7917c9c85115d7c72665a81f5233ff817ca594fa8195b818d72656d"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.collection_items",
+      "sha256": "4f192f163bc2ba5e15a15fc9f426f021d2ff8d001e8472164872d7b573263af2"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.collections",
+      "sha256": "f8983d6d09316a4531c5d9d6092fbeb324fe6d0ff4d9515a5264f01163d1a70c"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.item_text_translations",
+      "sha256": "e485062107e7c9d2eb8b80394dcab3d52e36b9cbbdae6703a4432f8d4a9a442b"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.items",
+      "sha256": "375e02656219c7ef30b586b1953a4bcafb1b77b03aa65d3e69eec600fd55b2c7"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.object_templates",
+      "sha256": "f53e27c97c53e802ab1ef6390e70538be7a50df40fd39a3b2e0454b67b134743"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.standard_template_versions",
+      "sha256": "ca77c28099f532a8f6d6888ab02da3e251d5a746d9cf229ba4fd20dc410f04cf"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.standard_templates",
+      "sha256": "5bf679fc330462c61173daaf644d69e3d3227e6c6677852fe5c2a3fb5adf158c"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.template_shares",
+      "sha256": "04ee2fac362d8f7475e7b0a3e79771842ec09d49da1c2abbb891ed45fce8a470"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.template_versions",
+      "sha256": "5c779394e5dd3dfbdea83d912c9bc42051496ef18b82e6b453fbf61664d7f741"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.vision_daily_usage",
+      "sha256": "59511794224502131f22589007d1993624c95d35c8071623b8024572d384c1ad"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.workspace_members",
+      "sha256": "5eaaabcbca7a56673f6bdc5afdc8f694cd70384c3c0e24e341e6bd0fbd55afbd"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela.workspaces",
+      "sha256": "0f833d67fc684ae3601127f29fc72145d6ad362194356b5c7baefb5b9030c77e"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela_catalog.contribution_queue",
+      "sha256": "9931f8686e84eb379541540fffecab825a75a96f01d46751e6623ffb394bd6e9"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela_catalog.entities",
+      "sha256": "a72f249002ddd0df6df4b4679999a7377f4d7a889513a97a9d2dc2caebb9d49f"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela_catalog.facts",
+      "sha256": "da42c5bff4d1c6aff4aa603d3e148fe6a86b637b71c5bb65c38c41a48c114d00"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela_catalog.identifier_review_groups",
+      "sha256": "14d95da21c640721d82d21e8191ba452669cb51ac646301535f0aa9e99d99f99"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela_catalog.identifiers",
+      "sha256": "93d0224004de63cce88d0281aac0ce7c99049c7816071ae64f1ed370e70ca175"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela_catalog.review_candidates",
+      "sha256": "5e2554ae67f94f2c1be8a1f521e022eb9631cac53376f9d69f68233c20276528"
+    },
+    {
+      "kind": "table",
+      "object_key": "kovunela_catalog.sources",
+      "sha256": "be5c0d17e51806e66cce22d95ca832072bf71fcc4a0a7070b54ba8a5e910b737"
+    }
+  ],
+  "limitations": "Hash of selected PostgreSQL catalog definitions; not a full dump, data backup or security approval. PostgreSQL version and search_path may affect deparsed definitions."
+}
