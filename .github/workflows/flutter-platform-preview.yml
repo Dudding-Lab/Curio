@@ -1,0 +1,90 @@
+name: Konvuela platform preview builds (non-release)
+
+on:
+  pull_request:
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/flutter-platform-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: konvuela-platform-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview-web:
+    name: Build isolated Web preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Bootstrap temporary Web scaffold without changing app sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum lib/main.dart pubspec.yaml > /tmp/konvuela-source-checksums
+          flutter create --platforms=web --org app.konvuela --project-name curio --no-pub .
+          sha256sum -c /tmp/konvuela-source-checksums
+          test -f web/index.html
+      - name: Install Flutter packages
+        run: flutter pub get
+      - name: Compile non-production Web build
+        run: |
+          flutter build web --release \
+            --dart-define=SUPABASE_URL=https://konvuela-preview.invalid \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_preview_only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: konvuela-web-preview-unconfigured
+          path: flutter_app/build/web/
+          if-no-files-found: error
+          retention-days: 5
+
+  preview-android:
+    name: Build isolated unsigned Android debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Bootstrap temporary Android scaffold without changing app sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum lib/main.dart pubspec.yaml > /tmp/konvuela-source-checksums
+          flutter create --platforms=android --org app.konvuela --project-name curio --no-pub .
+          sha256sum -c /tmp/konvuela-source-checksums
+          test -f android/app/build.gradle.kts
+      - name: Install Flutter packages
+        run: flutter pub get
+      - name: Compile non-production Android debug APK
+        run: |
+          flutter build apk --debug \
+            --dart-define=SUPABASE_URL=https://konvuela-preview.invalid \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_preview_only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: konvuela-android-debug-unconfigured
+          path: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 5
