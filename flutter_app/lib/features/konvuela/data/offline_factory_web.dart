@@ -1,7 +1,6 @@
 import 'package:sembast/sembast.dart';
 import 'package:sembast_web/sembast_web.dart';
 
-import 'encrypted_local_database.dart';
 
 const _encryptedLocalEnabled =
     bool.fromEnvironment('KONVUELA_ENCRYPTED_LOCAL_DB_ENABLED',
@@ -19,13 +18,12 @@ Future<Database> openKonvuelaOfflineDatabase(String userId) {
       return databaseFactoryWeb.openDatabase(legacyPath);
     });
   }
-  // Encrypted IndexedDB records protect storage at rest but browser scripts
-  // in the same origin can access locally wrapped keys: NOT OS-backed storage.
-  return openEncryptedKonvuelaDatabase(
-    factory: databaseFactoryWeb,
-    legacyPath: legacyPath,
-    encryptedPath: encryptedPath,
-    accountId: userId,
-    vault: const PlatformKonvuelaKeyVault(),
-  );
+  // Do NOT perform the v1->v2 migration or create new encrypted entries
+  // without an origin-wide, multi-tab lock. Per-isolate guards do not protect
+  // IndexedDB when two tabs modify private outbox data simultaneously.
+  // The legacy v1 web behavior is unchanged; this specifically blocks
+  // staging encrypted v2 until a verified browser lock exists.
+  return Future<Database>.error(UnsupportedError(
+    'Encrypted offline storage on Web requires a multi-tab migration lock',
+  ));
 }
