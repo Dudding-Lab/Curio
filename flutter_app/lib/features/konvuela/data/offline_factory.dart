@@ -6,3 +6,9 @@ import 'offline_factory_stub.dart'
 
 Future<Database> openKonvuelaOfflineDatabase(String userId) =>
     platform.openKonvuelaOfflineDatabase(userId);
+
+ 
+/// Close and release one account's local database when authentication ends.
+/// This never deletes records, backups or device encryption keys.
+Future<void> closeKonvuelaOfflineDatabase(String userId) =>
+    platform.closeKonvuelaOfflineDatabase(userId);
