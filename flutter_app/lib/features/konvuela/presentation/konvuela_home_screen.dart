@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -253,6 +254,11 @@ class KonvuelaHomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Konvuela – Persönlicher Bereich'),
         actions: [
+          IconButton(
+            tooltip: 'Einstellungen – Darstellung',
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () => context.push('/settings/appearance'),
+          ),
           if (const bool.fromEnvironment(
                 'KONVUELA_RECOVERY_UI_ENABLED', defaultValue: false) &&
               const bool.fromEnvironment(
