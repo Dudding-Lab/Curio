@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sembast/sembast.dart';
 import 'package:sembast/sembast_memory.dart';
 
 import 'package:curio/features/konvuela/data/native_private_database_gate_io.dart';
@@ -100,9 +101,30 @@ Future<void> main(List<String> args) async {
       ),
       throwsStateError,
     );
-    await first.close();
-    // The lifetime gate deliberately keeps its OS process lock until
-    // process termination even after a DB close, avoiding a stale reopen.
+    await NativePrivateDatabaseGate.closeAccount(
+      directoryPath: root.path,
+      accountId: _b,
+    );
+
+    // After explicit signout a fresh open MUST NOT reuse the closed object.
+    final third = await NativePrivateDatabaseGate.open(
+      directoryPath: root.path,
+      accountId: _b,
+      openDatabase: () async {
+        openCount++;
+        return factory.openDatabase('private-b');
+      },
+    );
+    expect(identical(first, third), isFalse);
+    expect(openCount, 2);
+    await NativePrivateDatabaseGate.closeAccount(
+      directoryPath: root.path,
+      accountId: _b,
+    );
+    expect(await File(NativePrivateDatabaseLease.lockPath(
+      directoryPath: root.path,
+      accountId: _b,
+    )).exists(), isTrue);
   });
 
   test('restore reservation refuses overlapping opens until it completes',
@@ -150,6 +172,59 @@ Future<void> main(List<String> args) async {
       },
     );
     expect(reached, isTrue);
+  });
+
+  test('signout waits for an in-flight open and blocks new opens',
+      () async {
+    final root = await Directory.systemTemp.createTemp('konvuela-open-race-');
+    addTearDown(() => root.delete(recursive: true));
+    const accountId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    final factory = newDatabaseFactoryMemory();
+    final entered = Completer<void>();
+    final release = Completer<void>();
+
+    final opening = NativePrivateDatabaseGate.open(
+      directoryPath: root.path,
+      accountId: accountId,
+      openDatabase: () async {
+        entered.complete();
+        await release.future;
+        return factory.openDatabase('race-v1');
+      },
+    );
+    await entered.future;
+    final retiring = NativePrivateDatabaseGate.closeAccount(
+      directoryPath: root.path,
+      accountId: accountId,
+    );
+    await expectLater(
+      NativePrivateDatabaseGate.open(
+        directoryPath: root.path,
+        accountId: accountId,
+        openDatabase: () => factory.openDatabase('never-while-closing'),
+      ),
+      throwsStateError,
+    );
+    release.complete();
+    final original = await opening;
+    await retiring;
+    // The DB was closed even though it was still being opened when signout
+    // began, and neither the old object nor OS lease can be reused.
+    await expectLater(
+      stringMapStoreFactory.store('sync_outbox')
+          .record('test').put(original, {'state': 'pending'}),
+      throwsA(isA<Exception>()),
+    );
+    final reopened = await NativePrivateDatabaseGate.open(
+      directoryPath: root.path,
+      accountId: accountId,
+      openDatabase: () => factory.openDatabase('race-v1'),
+    );
+    expect(identical(reopened, original), isFalse);
+    await NativePrivateDatabaseGate.closeAccount(
+      directoryPath: root.path,
+      accountId: accountId,
+    );
   });
 
   test('failed restoration releases OS lock for explicit retry',
