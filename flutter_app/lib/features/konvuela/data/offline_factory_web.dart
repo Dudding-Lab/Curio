@@ -30,7 +30,7 @@ Future<Database> openKonvuelaOfflineDatabase(String userId) async {
       if (await databaseFactoryWeb.databaseExists(encryptedPath)) {
         throw StateError('Encrypted v2 exists; cannot reopen stale v1');
       }
-      return databaseFactoryWeb.openDatabase(legacyPath);
+      return await databaseFactoryWeb.openDatabase(legacyPath);
     } catch (_) {
       _opened.remove(userId);
       rethrow;
