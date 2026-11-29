@@ -151,6 +151,23 @@ Future<Database> openEncryptedKonvuelaDatabase({
       if (!const DeepCollectionEquality().equals(snapshot, copied)) {
         throw StateError('Encrypted migration verification failed');
       }
+
+      // The legacy database may still be writable from another route/tab.
+      // Reject a completed v2 if the source changed DURING the copy: a stale
+      // encrypted replica must never look like a successful migration.
+      // This is NOT a cross-process lock; real release still requires an
+      // exclusive migration session on mobile and across browser tabs.
+      final currentLegacy = await factory.openDatabase(legacyPath);
+      try {
+        final latestSource = await exportDatabase(currentLegacy);
+        if (!const DeepCollectionEquality().equals(snapshot, latestSource)) {
+          throw StateError(
+            'Legacy offline data changed during encryption migration',
+          );
+        }
+      } finally {
+        await currentLegacy.close();
+      }
       await marker.record('migration').put(dst, {
         'format': 'aes256gcm_v2',
         'account_id': accountId,
