@@ -15,11 +15,13 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
 PROJECT = Path(__file__).resolve().parents[1]
+BRANDING = PROJECT.parent / 'branding'
 SUPPORTED = {
     "android": "android/app/src/main/AndroidManifest.xml",
     "ios": "ios/Runner/Info.plist",
@@ -184,6 +186,55 @@ def brand_ios() -> None:
         plistlib.dump(info, output, sort_keys=False)
 
 
+def apply_approved_icons(platform: str) -> None:
+    """Only called for a freshly generated disposable native runner."""
+    icon_dir = BRANDING / "icons"
+    if platform == "android":
+        source = icon_dir / "android/res"
+        target = PROJECT / "android/app/src/main/res"
+        if not source.is_dir():
+            raise RuntimeError("Missing approved Android icon resources")
+        shutil.copytree(source, target, dirs_exist_ok=True)
+    elif platform == "ios":
+        source = icon_dir / "ios/AppIcon.appiconset"
+        target = PROJECT / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
+        if not (source / "Contents.json").is_file() or not target.is_dir():
+            raise RuntimeError("Missing approved or generated iOS icon set")
+        shutil.rmtree(target)
+        shutil.copytree(source, target)
+    elif platform == "web":
+        source = icon_dir / "web"
+        web = PROJECT / "web"
+        target = web / "icons"
+        target.mkdir(exist_ok=True)
+        for filename in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
+            shutil.copyfile(source / filename, target / filename)
+        for filename in ("favicon.svg", "favicon.ico", "apple-touch-icon.png"):
+            shutil.copyfile(source / filename, web / filename)
+        shutil.copyfile(source / "favicon-32.png", web / "favicon.png")
+        manifest_path = web / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        approved = json.loads((source / "manifest-icons.example.json").read_text())
+        manifest.update({key: approved[key] for key in
+                         ("theme_color", "background_color", "icons")})
+        # Relative paths work on subpath-hosted Flutter Web installations.
+        for entry in manifest["icons"]:
+            entry["src"] = entry["src"].lstrip("/")
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+        index = web / "index.html"
+        html = index.read_text()
+        html = replace_once(
+            html, r'<link rel="icon"[^>]*>',
+            '<link rel="icon" type="image/svg+xml" href="favicon.svg">\n'
+            '  <link rel="alternate icon" href="favicon.ico">', index,
+        )
+        html = re.sub(
+            r'(<link rel="apple-touch-icon" href=")[^"]*(")',
+            r'\1apple-touch-icon.png\2', html,
+        )
+        index.write_text(html)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", choices=sorted(SUPPORTED))
@@ -220,6 +271,7 @@ def main() -> int:
         "ios": brand_ios,
         "web": brand_web,
     }[args.platform]()
+    apply_approved_icons(args.platform)
     verify_protected_snapshot(PROJECT, before)
     print(
         f"Konvuela {args.platform} preview scaffold generated; "
