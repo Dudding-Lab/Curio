@@ -42,3 +42,11 @@ Future<Database> openKonvuelaOfflineDatabase(String userId) async {
     },
   );
 }
+
+Future<void> closeKonvuelaOfflineDatabase(String userId) async {
+  final directory = await getApplicationSupportDirectory();
+  await NativePrivateDatabaseGate.closeAccount(
+    directoryPath: directory.path,
+    accountId: userId,
+  );
+}
