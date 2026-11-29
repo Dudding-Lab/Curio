@@ -26,6 +26,7 @@ dependencies:
   cryptography: ^2.9.0
   flutter_secure_storage: ^10.3.1
   file_picker: ^10.3.10
+  ffi: ^2.1.4
 
 dev_dependencies:
   flutter_test:
