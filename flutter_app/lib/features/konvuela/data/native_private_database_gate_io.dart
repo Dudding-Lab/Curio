@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 import 'package:sembast/sembast.dart';
 
+import 'posix_flock_native.dart';
+
 /// OS-process lease for a single account's v1 AND v2 local databases.
 ///
 /// All normal app opens must go through [NativePrivateDatabaseGate.open].
@@ -11,14 +13,16 @@ import 'package:sembast/sembast.dart';
 /// The lock file MUST NEVER be removed: deleting/recreating a locked inode
 /// could let a second process acquire an unrelated lock on the same pathname.
 ///
-/// Dart/POSIX locks are advisory and process-scoped. This gate also guards
-/// *this isolate's* concurrent opens/restores but cannot exclude independent
-/// Dart isolates in the same process or code bypassing the gate. Device and
-/// isolate concurrency tests remain release requirements.
+/// On POSIX, additionally uses a file-description-scoped BSD flock (FFI)
+/// so independent Dart isolates sharing the same OS process are excluded.
+/// The old fcntl lock remains for compatibility with cooperating older
+/// binaries. This is advisory and cannot protect code bypassing the gate.
+/// Killed isolates with native FDs need a process restart to drop their lock.
 class NativePrivateDatabaseLease {
-  NativePrivateDatabaseLease._(this._file);
+  NativePrivateDatabaseLease._(this._file, this._posixFd);
 
   final RandomAccessFile _file;
+  final int? _posixFd;
   bool _released = false;
 
   static final _validUser = RegExp(
@@ -47,18 +51,28 @@ class NativePrivateDatabaseLease {
       directoryPath: directoryPath,
       accountId: accountId,
     );
+    // The append handle creates this stable lock file when absent. The
+    // secondary POSIX descriptor opens the SAME pathname without replacing
+    // its inode, so its flock is OS-released on normal process termination.
     final handle = await File(filename).open(mode: FileMode.append);
+    int? posixFd;
     try {
-      // Nonblocking. If another app process has an active private DB,
-      // immediately refuse to touch v1, v2, or the protected key vault.
+      // On POSIX, fcntl is process-wide and insufficient for Dart isolates.
+      // flock owns a separate OS file description and refuses another isolate
+      // BEFORE the existing fcntl lock is attempted.
+      if (PosixFlockNative.supported) {
+        posixFd = PosixFlockNative.acquire(filename);
+      }
       await handle.lock(FileLock.exclusive);
-      return NativePrivateDatabaseLease._(handle);
+      return NativePrivateDatabaseLease._(handle, posixFd);
     } on FileSystemException {
+      if (posixFd != null) PosixFlockNative.release(posixFd);
       await handle.close();
       throw StateError(
         'Private Konvuela database is already in use by another process',
       );
     } catch (_) {
+      if (posixFd != null) PosixFlockNative.release(posixFd);
       await handle.close();
       rethrow;
     }
@@ -70,7 +84,12 @@ class NativePrivateDatabaseLease {
     try {
       await _file.unlock();
     } finally {
-      await _file.close();
+      try {
+        await _file.close();
+      } finally {
+        // Hold flock until the legacy fcntl handle is fully released.
+        if (_posixFd != null) PosixFlockNative.release(_posixFd);
+      }
     }
   }
 }
