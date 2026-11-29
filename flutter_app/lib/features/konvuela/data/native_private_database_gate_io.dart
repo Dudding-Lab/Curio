@@ -87,6 +87,10 @@ class NativePrivateDatabaseGate {
   // Keep a strong reference to the RandomAccessFile so its OS file lock is
   // never finalized while an app database handle is still active.
   static final Map<String, NativePrivateDatabaseLease> _heldLeases = {};
+  static final Map<String, Future<void>> _closing = {};
+  // A failed close may leave active writes or an unknown OS lock state.
+  // Refuse to reopen until the process restarts and Sembast reloads safely.
+  static final Set<String> _quarantined = {};
   static final Set<String> _restoring = {};
 
   static Future<Database> open({
@@ -98,8 +102,10 @@ class NativePrivateDatabaseGate {
       directoryPath: directoryPath,
       accountId: accountId,
     );
-    if (_restoring.contains(identity)) {
-      throw StateError('Recovery for this account is currently in progress');
+    if (_restoring.contains(identity) ||
+        _closing.containsKey(identity) ||
+        _quarantined.contains(identity)) {
+      throw StateError('Personal database is closing or unavailable');
     }
     return await _opened.putIfAbsent(identity, () async {
       NativePrivateDatabaseLease? lease;
@@ -122,6 +128,62 @@ class NativePrivateDatabaseGate {
     });
   }
 
+  /// Flush and close the account's DB BEFORE releasing its OS lock.
+  ///
+  /// Called after authentication changes or during explicit sign-out. If
+  /// opening is still in progress, wait for it rather than releasing the
+  /// lease underneath a pending migration. A second close joins the first.
+  /// Never clear sync_outbox, personal edits, keys or the lock file.
+  static Future<void> closeAccount({
+    required String directoryPath,
+    required String accountId,
+  }) async {
+    final identity = NativePrivateDatabaseLease.lockPath(
+      directoryPath: directoryPath,
+      accountId: accountId,
+    );
+    final ongoing = _closing[identity];
+    if (ongoing != null) return ongoing;
+    if (_restoring.contains(identity)) {
+      throw StateError('Cannot close account while recovery is active');
+    }
+    if (_quarantined.contains(identity)) {
+      throw StateError('Previous database shutdown failed; restart required');
+    }
+
+    // Reserve before the first asynchronous wait. open() must fail from now
+    // until Sembast has flushed/closed and the OS lease has been released.
+    final completed = Completer<void>();
+    _closing[identity] = completed.future;
+    try {
+      final opening = _opened[identity];
+      if (opening != null) {
+        Database? database;
+        try {
+          database = await opening;
+        } catch (_) {
+          // Opening failed: open() already releases any acquired lease.
+        }
+        if (database != null) {
+          await database.close();
+        }
+        final lease = _heldLeases[identity];
+        if (lease != null) await lease.release();
+        _heldLeases.remove(identity);
+        _opened.remove(identity);
+      }
+      completed.complete();
+    } catch (error, stack) {
+      // Leave unknown DB and lease state intact; never let another account
+      // handler overwrite unsent edits through a potentially live handle.
+      _quarantined.add(identity);
+      completed.completeError(error, stack);
+    } finally {
+      _closing.remove(identity);
+    }
+    return completed.future;
+  }
+
   /// Only on a genuinely empty app profile. The restore operation must
   /// check BOTH v1/v2 paths and vault state before writing any bytes.
   static Future<T> restoreOnEmptyAccount<T>({
@@ -133,8 +195,11 @@ class NativePrivateDatabaseGate {
       directoryPath: directoryPath,
       accountId: accountId,
     );
-    if (_restoring.contains(identity) || _opened.containsKey(identity)) {
-      throw StateError('A local database is already open for this account');
+    if (_restoring.contains(identity) ||
+        _opened.containsKey(identity) ||
+        _closing.containsKey(identity) ||
+        _quarantined.contains(identity)) {
+      throw StateError('The local account is already in use or unavailable');
     }
     // Reserve this identity synchronously before any async lock acquisition.
     _restoring.add(identity);
