@@ -1,0 +1,235 @@
+{
+  "captured": "2026-11-29",
+  "source_commit": "faa36fa9ffcb40df296edee5082fa4f5451c8bfd",
+  "production_project_ref": "tgawxheqrcqhcvxaexvd",
+  "remote_migrations": [
+    {
+      "version": "20261106052038",
+      "name": "kovunela_additive_private_workspace_item_foundation"
+    },
+    {
+      "version": "20261106060542",
+      "name": "kovunela_list_private_items"
+    },
+    {
+      "version": "20261106060553",
+      "name": "kovunela_private_item_list_wrapper"
+    },
+    {
+      "version": "20261106062239",
+      "name": "kovunela_restrict_create_rpc_to_authenticated"
+    },
+    {
+      "version": "20261106071440",
+      "name": "kovunela_private_collections_membership_api"
+    },
+    {
+      "version": "20261106073640",
+      "name": "kovunela_categories_templates_attributes_foundation"
+    },
+    {
+      "version": "20261106073653",
+      "name": "kovunela_template_workspace_scope_guards"
+    },
+    {
+      "version": "20261106073723",
+      "name": "kovunela_personal_taxonomy_typed_items_api"
+    },
+    {
+      "version": "20261106073756",
+      "name": "kovunela_fix_schema_validation_postgres17"
+    },
+    {
+      "version": "20261106090158",
+      "name": "kovunela_global_standard_template_catalog_and_derivation"
+    },
+    {
+      "version": "20261106090234",
+      "name": "kovunela_household_template_shares_and_safe_copy"
+    },
+    {
+      "version": "20261106090721",
+      "name": "kovunela_guarded_template_copy_and_move_between_owned_workspaces"
+    },
+    {
+      "version": "20261106090941",
+      "name": "kovunela_personal_template_field_presentation_and_share_revocation"
+    },
+    {
+      "version": "20261106091053",
+      "name": "kovunela_immutable_standard_template_version_snapshots"
+    },
+    {
+      "version": "20261106095417",
+      "name": "kovunela_per_field_translation_mode_and_original_text_snapshots"
+    },
+    {
+      "version": "20261106102348",
+      "name": "kovunela_validate_required_choice_and_localized_field_presentation"
+    },
+    {
+      "version": "20261106102656",
+      "name": "kovunela_enforce_required_and_choice_metadata_in_typed_item_rpc"
+    },
+    {
+      "version": "20261106112148",
+      "name": "kovunela_daily_vision_ai_request_limit"
+    },
+    {
+      "version": "20261106131727",
+      "name": "kovunela_private_global_curated_catalog_v1"
+    },
+    {
+      "version": "20261106132320",
+      "name": "kovunela_catalog_default_block_unattributed_reuse"
+    },
+    {
+      "version": "20261106160938",
+      "name": "global_catalog_auto_contributions"
+    },
+    {
+      "version": "20261106161054",
+      "name": "connect_kovunela_items_to_catalog_queue"
+    },
+    {
+      "version": "20261106162354",
+      "name": "confirmed_catalog_contributions"
+    },
+    {
+      "version": "20261106162835",
+      "name": "auto_enqueue_catalog_on_save"
+    },
+    {
+      "version": "20261106162857",
+      "name": "disable_separate_catalog_confirmation_rpc"
+    },
+    {
+      "version": "20261106165807",
+      "name": "stage_book_candidates_from_saved_items"
+    },
+    {
+      "version": "20261106165837",
+      "name": "schedule_kovunela_catalog_staging"
+    },
+    {
+      "version": "20261107072620",
+      "name": "catalog_isbn_dedup_review_groups"
+    },
+    {
+      "version": "20261107112518",
+      "name": "standard_item_atomic_save"
+    },
+    {
+      "version": "20261107113027",
+      "name": "standard_item_rpc_invoker_fix"
+    },
+    {
+      "version": "20261107113518",
+      "name": "standard_item_invoker_wrapper"
+    },
+    {
+      "version": "20261107195644",
+      "name": "konvuela_restrict_legacy_household_trigger_execution"
+    }
+  ],
+  "repository_migrations": [
+    {
+      "version": "20261023000000",
+      "path": "supabase/migrations/20261023000000_initial_schema.sql",
+      "blob": "588ac3f959c7f4097c239bdf160c1e11a055722f"
+    },
+    {
+      "version": "20261023120000",
+      "path": "supabase/migrations/20261023120000_lending.sql",
+      "blob": "2e4b0e0b5695761f02c44732b3d1df3446b9a6cb"
+    },
+    {
+      "version": "20261024160000",
+      "path": "supabase/migrations/20261024160000_organizations_roles_audit.sql",
+      "blob": "409a92fa0cd4c8c51400ef3cc561cae855036418"
+    },
+    {
+      "version": "20261024170000",
+      "path": "supabase/migrations/20261024170000_household_owner_trigger.sql",
+      "blob": "e8bf5c6b280fe27c0a8cf950359378db33d1bfff"
+    },
+    {
+      "version": "20261107195644",
+      "path": "supabase/migrations/20261107195644_konvuela_restrict_legacy_household_trigger_execution.sql",
+      "blob": "0c5b9c8f89584047f8b4ad74f582e00a8853efe0"
+    }
+  ],
+  "remote_only": [
+    "20261106052038",
+    "20261106060542",
+    "20261106060553",
+    "20261106062239",
+    "20261106071440",
+    "20261106073640",
+    "20261106073653",
+    "20261106073723",
+    "20261106073756",
+    "20261106090158",
+    "20261106090234",
+    "20261106090721",
+    "20261106090941",
+    "20261106091053",
+    "20261106095417",
+    "20261106102348",
+    "20261106102656",
+    "20261106112148",
+    "20261106131727",
+    "20261106132320",
+    "20261106160938",
+    "20261106161054",
+    "20261106162354",
+    "20261106162835",
+    "20261106162857",
+    "20261106165807",
+    "20261106165837",
+    "20261107072620",
+    "20261107112518",
+    "20261107113027",
+    "20261107113518"
+  ],
+  "repository_only": [
+    "20261023000000",
+    "20261023120000",
+    "20261024160000",
+    "20261024170000"
+  ],
+  "matching_versions": [
+    "20261107195644"
+  ],
+  "proposed_migrations": [
+    {
+      "path": "supabase/proposed_migrations/20261128160000_konvuela_idempotent_offline_create.sql",
+      "blob": "5b06ffcc95e2c95b0e74affb5bb8f25fe992e3fc"
+    },
+    {
+      "path": "supabase/proposed_migrations/20261128170000_konvuela_paged_personal_read.sql",
+      "blob": "fc8ac624c0a59c2255d10f33a50cae853bdff361"
+    },
+    {
+      "path": "supabase/proposed_migrations/20261128180000_konvuela_private_change_feed.sql",
+      "blob": "f84c0f37662403dd5583722595dd056f5b77a560"
+    },
+    {
+      "path": "supabase/proposed_migrations/20261128190000_konvuela_catalog_save_verification_gate.sql",
+      "blob": "4acf98b77312e48331a3686145b7e6dd0cef5864"
+    },
+    {
+      "path": "supabase/proposed_migrations/20261128200000_konvuela_atomic_verified_item_edit.sql",
+      "blob": "e56b92c1d9c1b5485f83a1f19b81e87409ad1166"
+    },
+    {
+      "path": "supabase/proposed_migrations/20261128210000_konvuela_idempotent_verified_item_edit.sql",
+      "blob": "10b25419aa8162c07ae938334f63e561faa9b47b"
+    },
+    {
+      "path": "supabase/proposed_migrations/20261129120000_konvuela_appearance_preferences.sql",
+      "blob": "4d7ea753beaef877c4959104d51c6903d317a722"
+    }
+  ],
+  "warning": "Matching migration versions do not establish identical SQL or successful replay. Metadata only; no private rows, credentials or migration bodies."
+}
