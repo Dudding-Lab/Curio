@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:curio/core/appearance_preferences.dart';
 import 'package:curio/core/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class MemoryStorage implements AppearanceStorage {
@@ -37,10 +38,17 @@ void main() {
     ));
     expect((await repository.read('a')).palette, BrandPalette.violet);
     expect((await repository.read('b')).palette, BrandPalette.petrol);
-    final signedOut = AppearanceController(repository, null);
-    await signedOut.update(const AppearancePreferences(palette: BrandPalette.blue));
-    expect(signedOut.state.preferences.palette, BrandPalette.petrol);
-    signedOut.dispose();
+    final container = ProviderContainer(overrides: [
+      appearanceRepositoryProvider.overrideWithValue(repository),
+    ]);
+    addTearDown(container.dispose);
+    final subscription = container.listen(appearanceProvider(null), (_, __) {});
+    addTearDown(subscription.close);
+    await container.read(appearanceProvider(null).notifier).update(
+      const AppearancePreferences(palette: BrandPalette.blue),
+    );
+    expect(container.read(appearanceProvider(null)).preferences.palette,
+        BrandPalette.petrol);
   });
 
   test('pending old account write cannot change another account', () async {
@@ -60,22 +68,27 @@ void main() {
   test('optimistic change, save error and explicit retry', () async {
     final storage = MemoryStorage();
     final repository = AppearanceRepository(storage);
-    final controller = AppearanceController(repository, 'a');
+    final container = ProviderContainer(overrides: [
+      appearanceRepositoryProvider.overrideWithValue(repository),
+    ]);
+    addTearDown(container.dispose);
+    final subscription = container.listen(appearanceProvider('a'), (_, __) {});
+    addTearDown(subscription.close);
+    final controller = container.read(appearanceProvider('a').notifier);
     await Future<void>.delayed(Duration.zero);
     storage.failWrite = true;
     final saving = controller.update(const AppearancePreferences(
       palette: BrandPalette.violet, mode: ThemeMode.dark,
     ));
-    expect(controller.state.preferences.palette, BrandPalette.violet);
-    expect(controller.state.saving, true);
+    expect(container.read(appearanceProvider('a')).preferences.palette, BrandPalette.violet);
+    expect(container.read(appearanceProvider('a')).saving, true);
     await saving;
-    expect(controller.state.saveFailed, true);
+    expect(container.read(appearanceProvider('a')).saveFailed, true);
     storage.failWrite = false;
-    await controller.update(controller.state.preferences);
-    expect(controller.state.saveFailed, false);
+    await controller.update(container.read(appearanceProvider('a')).preferences);
+    expect(container.read(appearanceProvider('a')).saveFailed, false);
     expect((await repository.read('a')).mode, ThemeMode.dark);
     await controller.update(const AppearancePreferences());
     expect((await repository.read('a')).mode, ThemeMode.system);
-    controller.dispose();
   });
 }
