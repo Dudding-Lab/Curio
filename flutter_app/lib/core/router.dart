@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:curio/screens/auth/login_screen.dart';
 import 'package:curio/screens/households/household_list_screen.dart';
 import 'package:curio/screens/collections/collections_list_screen.dart';
 import 'package:curio/features/konvuela/presentation/konvuela_home_screen.dart';
+import 'package:curio/features/konvuela/presentation/private_recovery_screen.dart';
 
 final supabase = Supabase.instance.client;
 
@@ -29,6 +31,21 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/konvuela',
         builder: (context, state) => const KonvuelaHomeScreen(),
+      ),
+      // This route deliberately does NOT open the user's local database
+      // before offering recovery, or an empty v2 could be created first.
+      GoRoute(
+        path: '/konvuela/recovery',
+        builder: (context, state) {
+          final userId = supabase.auth.currentUser?.id;
+          if (userId == null) {
+            return const PrivateRecoveryScreen(userId: '');
+          }
+          return PrivateRecoveryScreen(
+            key: ValueKey(userId),
+            userId: userId,
+          );
+        },
       ),
       GoRoute(
         path: '/login',
