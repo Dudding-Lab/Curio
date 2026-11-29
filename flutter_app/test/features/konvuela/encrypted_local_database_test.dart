@@ -147,6 +147,15 @@ void main() {
       throwsA(isA<Exception>()),
     );
     vault.keys[_user] = savedKey;
+    final restored = await openEncryptedKonvuelaDatabase(
+      factory: factory,
+      legacyPath: _legacy,
+      encryptedPath: _encrypted,
+      accountId: _user,
+      vault: vault,
+    );
+    expect((await outbox.record('event-1').get(restored))?['attempts'], 2);
+    await restored.close();
     expect(await factory.databaseExists(_legacy), isTrue);
     expect(await factory.databaseExists(_encrypted), isTrue);
 
