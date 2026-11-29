@@ -6,7 +6,7 @@ on:
       - 'supabase/proposed_migrations/**'
       - 'supabase/tests/**'
       - 'supabase/tools/**'
-      - 'docs/baselines/supabase_staging_inventory_2026-11-29.json'
+      - 'docs/baselines/**'
       - '.github/workflows/konvuela-sql-contract.yml'
   workflow_dispatch:
   push:
@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify staging inventory and target guard
-        run: python3 -m unittest discover -s supabase/tools -p 'test_staging_preflight.py' -v
+        run: python3 -m unittest discover -s supabase/tools -p 'test_*.py' -v
       - name: Install PostgreSQL client
         run: |
           if ! command -v psql >/dev/null; then

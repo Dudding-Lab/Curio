@@ -1,0 +1,294 @@
+{
+  "captured": "2026-11-29",
+  "project_ref": "tgawxheqrcqhcvxaexvd",
+  "source_commit": "b6b5d34f5baec50d4f0926e8288511eb82713b28",
+  "encoding": "UTF-8; array_to_string(statements, LF)",
+  "migration_fingerprints": [
+    {
+      "version": "20261106052038",
+      "name": "kovunela_additive_private_workspace_item_foundation",
+      "body_sha256": "375e2b38559e2c3dbea870ca844b2271575f2b1625738d4d97f8c5056e42f261",
+      "bytes": 4905,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106060542",
+      "name": "kovunela_list_private_items",
+      "body_sha256": "e76413fb2b19c69e6e55d1f1d9942a6d43e4de56da014f4a7a46ea6169e76119",
+      "bytes": 591,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106060553",
+      "name": "kovunela_private_item_list_wrapper",
+      "body_sha256": "2e8c29f6e3542475f05fdffe4891a844e293f6a218df92a02cbbf7b98c23c26c",
+      "bytes": 867,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106062239",
+      "name": "kovunela_restrict_create_rpc_to_authenticated",
+      "body_sha256": "54cbfed93b5598824a9a89b50cb0fc823e249650a561f5f6c8196a36030d770b",
+      "bytes": 173,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106071440",
+      "name": "kovunela_private_collections_membership_api",
+      "body_sha256": "55b25a63e3da26d8e3a4a692180022326be30ebbb8597ee9856588785f9e2f4d",
+      "bytes": 4874,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106073640",
+      "name": "kovunela_categories_templates_attributes_foundation",
+      "body_sha256": "eb07b168b27e83a84581b6aca697d5cf9c5ed2a4065b08a04d83c55dae6bf05d",
+      "bytes": 2248,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106073653",
+      "name": "kovunela_template_workspace_scope_guards",
+      "body_sha256": "a080b302237f248015bd0b8b8a60726b6a7c67cd17b1aec7479d31dc1668c439",
+      "bytes": 632,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106073723",
+      "name": "kovunela_personal_taxonomy_typed_items_api",
+      "body_sha256": "33f4eadcf0499dd7414d24cf1d8622d7140c73e4fa6cef9287dc21e88f856aad",
+      "bytes": 7315,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106073756",
+      "name": "kovunela_fix_schema_validation_postgres17",
+      "body_sha256": "4d8c811de7dc1feec2c6770552d6d6a951230e2e070b2212f34a26f3e4d57218",
+      "bytes": 3356,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106090158",
+      "name": "kovunela_global_standard_template_catalog_and_derivation",
+      "body_sha256": "9763f48cd0a8277d39805a99b5fc2f43cfd48c25a481568e657ff234ebd474b1",
+      "bytes": 5838,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106090234",
+      "name": "kovunela_household_template_shares_and_safe_copy",
+      "body_sha256": "4c7114e4f1ead134075cf899221e9f3744543f670463176167926cbdf67ca0e3",
+      "bytes": 4777,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106090721",
+      "name": "kovunela_guarded_template_copy_and_move_between_owned_workspaces",
+      "body_sha256": "9fb1107761ca02e53464d0667ba81e1f73c08fa9d2d21f4a78fe742e330d0915",
+      "bytes": 4189,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106090941",
+      "name": "kovunela_personal_template_field_presentation_and_share_revocation",
+      "body_sha256": "3b91b5d5146f6f1c60bb6f800a577ba8a4c6a0a6232c0e687fe16ed82e8cb1c1",
+      "bytes": 4778,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106091053",
+      "name": "kovunela_immutable_standard_template_version_snapshots",
+      "body_sha256": "71e273c3dfe0efa8de1c22988462b5e4c5d7e6d02ef46bd4bdf14dbc5a186881",
+      "bytes": 1024,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106095417",
+      "name": "kovunela_per_field_translation_mode_and_original_text_snapshots",
+      "body_sha256": "3d94354ba11760886a70145d112cdaea0f6080177ce3414df281ae0fa0c8a3f9",
+      "bytes": 3381,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106102348",
+      "name": "kovunela_validate_required_choice_and_localized_field_presentation",
+      "body_sha256": "7693f4ab46b781dbeb91b790cd561212c3c9a072e6c9ae6fcb5b9fdbd5469315",
+      "bytes": 3568,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106102656",
+      "name": "kovunela_enforce_required_and_choice_metadata_in_typed_item_rpc",
+      "body_sha256": "5f7efa6d619922627d052e86e53c05d65a2effa8357a0545c3973b51e51a52d0",
+      "bytes": 3118,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106112148",
+      "name": "kovunela_daily_vision_ai_request_limit",
+      "body_sha256": "bdbe860afdc0b73df07e1464109707b057e60619e96b23447e4dbe409fd499d5",
+      "bytes": 1362,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106131727",
+      "name": "kovunela_private_global_curated_catalog_v1",
+      "body_sha256": "e23f65f17b433f0c972eadf7eeff67723fab7d679cc07a753adb20436ebd8ff2",
+      "bytes": 6023,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106132320",
+      "name": "kovunela_catalog_default_block_unattributed_reuse",
+      "body_sha256": "b8aeb3394e701994bfe0fa7e6cd300a6dcaf5f2c914399583bc42c6370cf34c8",
+      "bytes": 2069,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106160938",
+      "name": "global_catalog_auto_contributions",
+      "body_sha256": "84a3fa4b3f2fe8bf1db4a844105b20dee574ffaa0597b35dbf81996e2a301a81",
+      "bytes": 4799,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106161054",
+      "name": "connect_kovunela_items_to_catalog_queue",
+      "body_sha256": "92bad3c5d1e89d22ee4dd95608dd4b88bd58d08101e0b6269828ca1f6cdf4632",
+      "bytes": 2125,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106162354",
+      "name": "confirmed_catalog_contributions",
+      "body_sha256": "09a660ec8650d617259fc7266d69f2c533bd2f8c3789d44be4e4f6905fc7ad29",
+      "bytes": 1878,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106162835",
+      "name": "auto_enqueue_catalog_on_save",
+      "body_sha256": "5ea177240c32a9a774aa9e592f3dadb919be13d9f0f8c6be522f7a714c71e98f",
+      "bytes": 1107,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106162857",
+      "name": "disable_separate_catalog_confirmation_rpc",
+      "body_sha256": "f9a416c4c7f77fee4e1bbad24c1183bdabd0191d242c2a51f672bdd98cf325ac",
+      "bytes": 96,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106165807",
+      "name": "stage_book_candidates_from_saved_items",
+      "body_sha256": "a7f8c6dba5ea040cc176325537d0e5f107440dfcb6c1b6c461a6fb30f230b1c9",
+      "bytes": 5138,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261106165837",
+      "name": "schedule_kovunela_catalog_staging",
+      "body_sha256": "54aacc4aacec19ec2580066a151c31a08cb6aee9f331a4732100959b0e7a4789",
+      "bytes": 202,
+      "needs_sensitive_review": true,
+      "external_job_review": true
+    },
+    {
+      "version": "20261107072620",
+      "name": "catalog_isbn_dedup_review_groups",
+      "body_sha256": "d5cd0c944ec11c54d4ced2ec38c717c7af9bdf7a482824504948ac57d4aff814",
+      "bytes": 4825,
+      "needs_sensitive_review": true,
+      "external_job_review": true
+    },
+    {
+      "version": "20261107112518",
+      "name": "standard_item_atomic_save",
+      "body_sha256": "5cfc825b4f6fd6c37f84213c47b368d236d21ef8e51f492ed73920d2986d13c9",
+      "bytes": 2785,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261107113027",
+      "name": "standard_item_rpc_invoker_fix",
+      "body_sha256": "2b4ce97ce60432dd2bd99eaf9922393627bff3aceeaf623387d30edc7896d8a9",
+      "bytes": 764,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261107113518",
+      "name": "standard_item_invoker_wrapper",
+      "body_sha256": "32c5ffbed8eaa100d3ffcd80a7fce4533520b75fe59acbc71b4ce43247e6023d",
+      "bytes": 942,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    },
+    {
+      "version": "20261107195644",
+      "name": "konvuela_restrict_legacy_household_trigger_execution",
+      "body_sha256": "c9df7c14b93618da5e9242beaa3ee6bafa6bbba53a98ecb057c0278e4ba2cd8c",
+      "bytes": 251,
+      "needs_sensitive_review": false,
+      "external_job_review": false
+    }
+  ],
+  "application_schema_counts": [
+    {
+      "schema": "public",
+      "tables": 16,
+      "rls": 16,
+      "views": 1,
+      "routines": 28,
+      "definers": 5,
+      "anon_definers": 2
+    },
+    {
+      "schema": "kovunela",
+      "tables": 13,
+      "rls": 13,
+      "views": 0,
+      "routines": 22,
+      "definers": 22,
+      "anon_definers": 0
+    },
+    {
+      "schema": "kovunela_catalog",
+      "tables": 7,
+      "rls": 7,
+      "views": 0,
+      "routines": 5,
+      "definers": 3,
+      "anon_definers": 0
+    }
+  ],
+  "warning": "Fingerprints and heuristic review flags are not permission to replay historical SQL. Raw SQL and secrets are not committed."
+}
