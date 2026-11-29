@@ -5,6 +5,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:sembast/sembast.dart';
 
 import 'private_recovery_bundle.dart';
+import 'private_database_work_gate.dart';
 import 'recovery_document_gateway.dart';
 
 /// Serializes backup/restore workflows within this Dart isolate per account.
@@ -63,11 +64,16 @@ class PrivateRecoverySession {
   }) =>
       PrivateRecoverySessionGate.runExclusive(accountId, () async {
         _checkAccount(accountId);
-        final archive = await PrivateRecoveryBundle.create(
-          encryptedDatabase: encryptedDatabase,
-          accountId: accountId,
-          recoveryPassphrase: recoveryPassphrase,
-        );
+        // Only the Sembast snapshot/encryption holds a DB work lease. The
+        // subsequent document picker may wait for user interaction and must
+        // not prevent signout from closing the local database indefinitely.
+        final archive = await PrivateDatabaseWorkRegistry
+            .forAccount(accountId)
+            .run(() => PrivateRecoveryBundle.create(
+              encryptedDatabase: encryptedDatabase,
+              accountId: accountId,
+              recoveryPassphrase: recoveryPassphrase,
+            ));
         _checkAccount(accountId);
         // The user selects a destination; do not silently save private
         // archives in app caches, cloud storage or global catalog.
