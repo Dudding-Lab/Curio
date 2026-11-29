@@ -64,6 +64,17 @@ class HouseholdListScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Haushalte'),
         actions: [
+          // Restore must be available BEFORE a personal v2 database is
+          // opened. This navigation does not initialize a local store.
+          if (const bool.fromEnvironment(
+                'KONVUELA_RECOVERY_UI_ENABLED', defaultValue: false) &&
+              const bool.fromEnvironment(
+                'KONVUELA_ENCRYPTED_LOCAL_DB_ENABLED', defaultValue: false))
+            IconButton(
+              tooltip: 'Konvuela aus Sicherung wiederherstellen (Testmodus)',
+              icon: const Icon(Icons.settings_backup_restore_outlined),
+              onPressed: () => context.push('/konvuela/recovery'),
+            ),
           IconButton(
             tooltip: 'Konvuela (neue Architektur)',
             icon: const Icon(Icons.auto_awesome),
