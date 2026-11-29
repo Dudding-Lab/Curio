@@ -43,8 +43,14 @@ Future<void> main(List<String> args) async {
     );
 
     Future<String> tryOtherProcess() async {
+      // Flutter tests can run under flutter_tester rather than the Dart
+      // command-line runtime. Spawn the SDK's dart CLI explicitly.
+      final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+      final dartExecutable = flutterRoot == null
+          ? 'dart'
+          : '$flutterRoot/bin/cache/dart-sdk/bin/dart';
       final result = await Process.run(
-        Platform.resolvedExecutable,
+        dartExecutable,
         [probe.path, filename],
         workingDirectory: root.path,
       );
