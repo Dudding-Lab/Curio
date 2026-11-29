@@ -73,7 +73,101 @@ class AppearanceEvent {
     final palette = data['color_theme'];
     final mode = data['appearance_mode'];
     if (id is! String ||
-        !RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}
+        !RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$').hasMatch(id) ||
+        (palette == null && mode == null) ||
+        (palette != null && !BrandPalette.values.any((v) => v.name == palette)) ||
+        (mode != null && !ThemeMode.values.any((v) => v.name == mode))) {
+      throw const FormatException('Invalid pending appearance event');
+    }
+    return AppearanceEvent(id,
+      palette: palette == null ? null : BrandPalette.values.byName(palette as String),
+      mode: mode == null ? null : ThemeMode.values.byName(mode as String));
+  }
+}
+
+class AppearanceRecord {
+  AppearanceRecord(this.snapshot, Iterable<AppearanceEvent> pending)
+      : pending = List.unmodifiable(pending);
+  final AppearancePreferences snapshot;
+  final List<AppearanceEvent> pending;
+
+  AppearancePreferences get effective =>
+      pending.fold(snapshot, (value, event) => event.apply(value));
+
+  String encode() => jsonEncode({
+    'version': 2,
+    'snapshot': jsonDecode(snapshot.encode()),
+    'pending': pending.map((event) => event.toJson()).toList(),
+  });
+
+  static AppearanceRecord decodeV2(Map<String, dynamic> data) {
+    if (data['version'] != 2 || data['snapshot'] is! Map<String, dynamic> ||
+        data['pending'] is! List) {
+      throw const FormatException('Invalid appearance storage envelope');
+    }
+    final pending = (data['pending'] as List).map((event) =>
+        AppearanceEvent.fromJson(event as Map<String, dynamic>)).toList();
+    if (pending.map((event) => event.id).toSet().length != pending.length) {
+      throw const FormatException('Duplicate appearance event');
+    }
+    return AppearanceRecord(
+      strictAppearance(data['snapshot']),
+      pending,
+    );
+  }
+}
+
+AppearancePreferences strictAppearance(dynamic data) {
+  if (data is! Map ||
+      !BrandPalette.values.any((v) => v.name == data['color_theme']) ||
+      !ThemeMode.values.any((v) => v.name == data['appearance_mode'])) {
+    throw const FormatException('Invalid authoritative appearance');
+  }
+  return AppearancePreferences(
+    palette: BrandPalette.values.byName(data['color_theme'] as String),
+    mode: ThemeMode.values.byName(data['appearance_mode'] as String),
+  );
+}
+
+abstract class AppearanceTransport {
+  Future<dynamic> read(String accountId);
+  Future<dynamic> apply(String accountId, AppearanceEvent event);
+}
+
+class SupabaseAppearanceTransport implements AppearanceTransport {
+  SupabaseAppearanceTransport(this.client);
+  final SupabaseClient client;
+
+  void _check(String id) {
+    if (client.auth.currentUser?.id != id) {
+      throw StateError('Appearance account changed');
+    }
+  }
+
+  @override
+  Future<dynamic> read(String accountId) async {
+    _check(accountId);
+    return client.rpc('kv_read_appearance',
+      params: {'p_expected_user_id': accountId});
+  }
+
+  @override
+  Future<dynamic> apply(String accountId, AppearanceEvent event) async {
+    _check(accountId);
+    return client.rpc('kv_apply_appearance', params: {
+      'p_expected_user_id': accountId,
+      'p_event_id': event.id,
+      'p_color_theme': event.palette?.name,
+      'p_appearance_mode': event.mode?.name,
+    });
+  }
+}
+
+const appearanceSyncEnabled = bool.fromEnvironment(
+  'KONVUELA_APPEARANCE_SYNC_ENABLED', defaultValue: false,
+);
+
+abstract class AppearanceStorage {
   Future<String?> read(String accountId);
   Future<void> write(String accountId, String encoded);
 }
@@ -306,204 +400,4 @@ final appearanceProvider = StateNotifierProvider.autoDispose.family<
       isCurrentAccount: () => client.auth.currentUser?.id == accountId,
     );
   },
-);
-).hasMatch(id) ||
-        (palette == null && mode == null) ||
-        (palette != null && !BrandPalette.values.any((v) => v.name == palette)) ||
-        (mode != null && !ThemeMode.values.any((v) => v.name == mode))) {
-      throw const FormatException('Invalid pending appearance event');
-    }
-    return AppearanceEvent(id,
-      palette: palette == null ? null : BrandPalette.values.byName(palette as String),
-      mode: mode == null ? null : ThemeMode.values.byName(mode as String));
-  }
-}
-
-class AppearanceRecord {
-  AppearanceRecord(this.snapshot, Iterable<AppearanceEvent> pending)
-      : pending = List.unmodifiable(pending);
-  final AppearancePreferences snapshot;
-  final List<AppearanceEvent> pending;
-
-  AppearancePreferences get effective =>
-      pending.fold(snapshot, (value, event) => event.apply(value));
-
-  String encode() => jsonEncode({
-    'version': 2,
-    'snapshot': jsonDecode(snapshot.encode()),
-    'pending': pending.map((event) => event.toJson()).toList(),
-  });
-
-  static AppearanceRecord decodeV2(Map<String, dynamic> data) {
-    if (data['version'] != 2 || data['snapshot'] is! Map<String, dynamic> ||
-        data['pending'] is! List) {
-      throw const FormatException('Invalid appearance storage envelope');
-    }
-    final pending = (data['pending'] as List).map((event) =>
-        AppearanceEvent.fromJson(event as Map<String, dynamic>)).toList();
-    if (pending.map((event) => event.id).toSet().length != pending.length) {
-      throw const FormatException('Duplicate appearance event');
-    }
-    return AppearanceRecord(
-      strictAppearance(data['snapshot']),
-      pending,
-    );
-  }
-}
-
-AppearancePreferences strictAppearance(dynamic data) {
-  if (data is! Map ||
-      !BrandPalette.values.any((v) => v.name == data['color_theme']) ||
-      !ThemeMode.values.any((v) => v.name == data['appearance_mode'])) {
-    throw const FormatException('Invalid authoritative appearance');
-  }
-  return AppearancePreferences(
-    palette: BrandPalette.values.byName(data['color_theme'] as String),
-    mode: ThemeMode.values.byName(data['appearance_mode'] as String),
-  );
-}
-
-abstract class AppearanceTransport {
-  Future<dynamic> read(String accountId);
-  Future<dynamic> apply(String accountId, AppearanceEvent event);
-}
-
-class SupabaseAppearanceTransport implements AppearanceTransport {
-  SupabaseAppearanceTransport(this.client);
-  final SupabaseClient client;
-
-  void _check(String id) {
-    if (client.auth.currentUser?.id != id) {
-      throw StateError('Appearance account changed');
-    }
-  }
-
-  @override
-  Future<dynamic> read(String accountId) async {
-    _check(accountId);
-    return client.rpc('kv_read_appearance',
-      params: {'p_expected_user_id': accountId});
-  }
-
-  @override
-  Future<dynamic> apply(String accountId, AppearanceEvent event) async {
-    _check(accountId);
-    return client.rpc('kv_apply_appearance', params: {
-      'p_expected_user_id': accountId,
-      'p_event_id': event.id,
-      'p_color_theme': event.palette?.name,
-      'p_appearance_mode': event.mode?.name,
-    });
-  }
-}
-
-const appearanceSyncEnabled = bool.fromEnvironment(
-  'KONVUELA_APPEARANCE_SYNC_ENABLED', defaultValue: false,
-);
-
-abstract class AppearanceStorage {
-  Future<String?> read(String accountId);
-  Future<void> write(String accountId, String encoded);
-}
-
-class SecureAppearanceStorage implements AppearanceStorage {
-  const SecureAppearanceStorage();
-  static const _storage = FlutterSecureStorage();
-
-  String _key(String accountId) => 'konvuela.appearance.v1.$accountId';
-
-  @override
-  Future<String?> read(String accountId) =>
-      _storage.read(key: _key(accountId));
-
-  @override
-  Future<void> write(String accountId, String encoded) =>
-      _storage.write(key: _key(accountId), value: encoded);
-}
-
-// Serializes reads and writes for the same account even across controller
-// lifetimes (e.g. sign out and immediately sign in again).
-class AppearanceRepository {
-  AppearanceRepository(this.storage);
-  final AppearanceStorage storage;
-  final _tails = <String, Future<void>>{};
-
-  Future<T> _queue<T>(String id, Future<T> Function() action) {
-    final previous = _tails[id] ?? Future<void>.value();
-    final result = previous.then((_) => action());
-    final tail = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    _tails[id] = tail;
-    tail.then((_) {
-      if (identical(_tails[id], tail)) _tails.remove(id);
-    });
-    return result;
-  }
-
-  Future<AppearancePreferences> read(String id) =>
-      _queue(id, () async => AppearancePreferences.decode(await storage.read(id)));
-
-  Future<void> save(String id, AppearancePreferences preferences) =>
-      _queue(id, () => storage.write(id, preferences.encode()));
-}
-
-class AppearanceState {
-  const AppearanceState({
-    this.preferences = const AppearancePreferences(),
-    this.loading = false,
-    this.saving = false,
-    this.loadFailed = false,
-    this.saveFailed = false,
-  });
-  final AppearancePreferences preferences;
-  final bool loading;
-  final bool saving;
-  final bool loadFailed;
-  final bool saveFailed;
-}
-
-class AppearanceController extends StateNotifier<AppearanceState> {
-  AppearanceController(this.repository, this.accountId)
-      : super(AppearanceState(loading: accountId != null)) {
-    if (accountId != null) load();
-  }
-
-  final AppearanceRepository repository;
-  final String? accountId;
-
-  Future<void> load() async {
-    final id = accountId;
-    if (id == null || state.saving) return;
-    state = const AppearanceState(loading: true);
-    try {
-      final preferences = await repository.read(id);
-      if (mounted) state = AppearanceState(preferences: preferences);
-    } catch (_) {
-      if (mounted) state = const AppearanceState(loadFailed: true);
-    }
-  }
-
-  Future<void> update(AppearancePreferences preferences) async {
-    final id = accountId;
-    if (id == null || state.loading || state.saving || state.loadFailed) return;
-    // Apply immediately; do not show a failed save as persisted.
-    state = AppearanceState(preferences: preferences, saving: true);
-    try {
-      await repository.save(id, preferences);
-      if (mounted) state = AppearanceState(preferences: preferences);
-    } catch (_) {
-      if (mounted) {
-        state = AppearanceState(preferences: preferences, saveFailed: true);
-      }
-    }
-  }
-}
-
-final appearanceRepositoryProvider = Provider<AppearanceRepository>(
-  (ref) => AppearanceRepository(const SecureAppearanceStorage()),
-);
-
-final appearanceProvider = StateNotifierProvider.autoDispose.family<
-    AppearanceController, AppearanceState, String?>(
-  (ref, accountId) =>
-      AppearanceController(ref.watch(appearanceRepositoryProvider), accountId),
 );
