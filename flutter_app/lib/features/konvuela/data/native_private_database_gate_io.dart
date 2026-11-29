@@ -93,7 +93,7 @@ class NativePrivateDatabaseGate {
     required String directoryPath,
     required String accountId,
     required Future<Database> Function() openDatabase,
-  }) {
+  }) async {
     final identity = NativePrivateDatabaseLease.lockPath(
       directoryPath: directoryPath,
       accountId: accountId,
@@ -101,7 +101,7 @@ class NativePrivateDatabaseGate {
     if (_restoring.contains(identity)) {
       throw StateError('Recovery for this account is currently in progress');
     }
-    return _opened.putIfAbsent(identity, () async {
+    return await _opened.putIfAbsent(identity, () async {
       NativePrivateDatabaseLease? lease;
       try {
         lease = await NativePrivateDatabaseLease.acquire(
