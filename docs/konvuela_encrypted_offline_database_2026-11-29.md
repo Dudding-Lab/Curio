@@ -20,7 +20,7 @@ Die bestehende Sembast-Datenbank `konvuela_<account UUID>_v1.db` (Android/iOS/IO
 2. Eine neue, gesonderte `v2` wird mit aktiviertem AES-GCM-Codec importiert. Es wird niemals versucht, die alte `v1` im selben Pfad zu konvertieren.
 3. Ein kompletter Re-Export der neuen verschlüsselten Kopie wird mit dem ursprünglichen Export verglichen. Bei Abweichungen scheitert die Migration und wird nicht als fertig markiert.
 4. Erst nach erfolgreicher Prüfung wird ein persistenter `complete`-Marker mit Konto-ID und Format `aes256gcm_v2` geschrieben.
-5. Nach App-Neustart werden Datenbankschlüssel und Abschlussmarker wieder geprüft. Fehlt der Marker oder der geschützte Schlüssel, erfolgt **kein** automatisches Zurücksetzen und kein Löschen.
+5. Nach App-Neustart werden Datenbankschlüssel und Abschlussmarker wieder geprüft. Ein zusätzlicher schlüsselgebundener HMAC-Prüfwert deckt auch einen versehentlich ersetzten Schlüssel bei gecachten Sembast-Inhalten auf. Fehlt der Marker, stimmt der Prüfwert nicht oder ist der geschützte Schlüssel verloren gegangen, erfolgt **kein** automatisches Zurücksetzen und kein Löschen.
 
 Bei Verbindungsabbruch, ungültigem Schlüssel oder unvollständiger Kopie bleiben beide Datenbankpfade erhalten. Fehlersituationen benötigen eine explizite Diagnose/Recovery – eine nicht abgeschlossene `v2` wird nicht still überschrieben.
 
@@ -38,7 +38,7 @@ Die Web-Migration darf vor einem XSS-/Origin-/Schlüsselmanagement-Review nicht 
 - denselben privaten Datensatz mit zwei unterschiedlichen verschlüsselten Nonces;
 - GCM-Integritätsbruch bei Ciphertext-Manipulation und die AAD-Bindung an das jeweilige Nutzerkonto;
 - Übernahme und Wiederöffnen von Offline-Objekten, privaten Cloud-Abbildern, allen Outbox-Aufträgen inkl. Attempts, Bearbeitungsentwürfen und Konfliktarchiv;
-- Verlust des geschützten Schlüssels mit fail-closed Verhalten statt Datenbankneuanlage;
+- Verlust oder falscher Austausch des geschützten Schlüssels mit fail-closed Verhalten statt Datenbankneuanlage und erneutes Öffnen mit dem wiederhergestellten korrekten Schlüssel;
 - unvollständige Migration ohne Abschlussmarker, wobei die alte und neue Datenbank bestehen bleiben.
 
 Die Tests laufen mit isolierten In-Memory-Sembast-Factories und einem simulierten Schlüsselspeicher. **Das beweist weder native Keychain-/Keystore-Einbindung noch die Persistenz von echtem IndexedDB nach Browser-/Geräteneustart.**
