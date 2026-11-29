@@ -84,6 +84,9 @@ class NativePrivateDatabaseGate {
   NativePrivateDatabaseGate._();
 
   static final Map<String, Future<Database>> _opened = {};
+  // Keep a strong reference to the RandomAccessFile so its OS file lock is
+  // never finalized while an app database handle is still active.
+  static final Map<String, NativePrivateDatabaseLease> _heldLeases = {};
   static final Set<String> _restoring = {};
 
   static Future<Database> open({
@@ -107,9 +110,12 @@ class NativePrivateDatabaseGate {
         );
         // Retain the lease while the Database is live. Repeated app routes
         // receive this same instance instead of taking a second OS lock.
-        return await openDatabase();
+        final db = await openDatabase();
+        _heldLeases[identity] = lease;
+        return db;
       } catch (_) {
         _opened.remove(identity);
+        _heldLeases.remove(identity);
         if (lease != null) await lease.release();
         rethrow;
       }
