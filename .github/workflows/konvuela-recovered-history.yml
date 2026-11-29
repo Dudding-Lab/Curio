@@ -5,6 +5,7 @@ on:
       - 'supabase/recovered_history/**'
       - 'supabase/tools/verify_recovered_history.py'
       - 'supabase/tests/recovered_history_prefix_*.sql'
+      - 'supabase/tests/recovered_history_extended_contract.sql'
       - '.github/workflows/konvuela-recovered-history.yml'
   workflow_dispatch:
 permissions:
@@ -59,3 +60,20 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106073756_kovunela_fix_schema_validation_postgres17.sql
       - name: Verify personal collection and typed item isolation
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/recovered_history_prefix_contract.sql
+
+      - name: Replay reviewed extended prefix through catalog attribution guard
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106090158_kovunela_global_standard_template_catalog_and_derivation.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106090234_kovunela_household_template_shares_and_safe_copy.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106090721_kovunela_guarded_template_copy_and_move_between_owned_workspaces.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106090941_kovunela_personal_template_field_presentation_and_share_revocation.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106091053_kovunela_immutable_standard_template_version_snapshots.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106095417_kovunela_per_field_translation_mode_and_original_text_snapshots.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106102348_kovunela_validate_required_choice_and_localized_field_presentation.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106102656_kovunela_enforce_required_and_choice_metadata_in_typed_item_rpc.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106112148_kovunela_daily_vision_ai_request_limit.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106131727_kovunela_private_global_curated_catalog_v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106132320_kovunela_catalog_default_block_unattributed_reuse.sql
+      - name: Verify templates, field constraints, quota and catalog access
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/recovered_history_extended_contract.sql
