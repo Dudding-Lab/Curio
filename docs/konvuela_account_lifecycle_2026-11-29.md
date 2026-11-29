@@ -16,8 +16,8 @@ Die lokale Datenbank beinhaltet private Objekte, Sammlungen, Offline-Outbox-Erei
 
 1. Reserviert die Kontosperre gegen neue Datenbanköffnungen **synchron vor dem ersten asynchronen `await`**.
 2. Wartet auf eine bereits laufende `open()`-Operation, statt deren Sperre während einer v1→v2-Migration freizugeben.
-3. Schließt den Sembast-Handle vollständig (`await database.close()`).
-4. Gibt **erst danach** die OS-Dateisperre frei, entfernt den geöffneten DB-Handle und erlaubt eine frische `open()`-Operation. Ein wiederholter gleichzeitiger Close hängt sich an denselben Vorgang.
+3. Schließt den Sembast-Handle vollständig (`await database.close()`). Danach ist dieser Handle bis zu einer erneuten Öffnung nicht mehr nutzbar.
+4. Gibt **erst danach** die OS-Dateisperre frei, entfernt den geöffneten DB-Handle und erlaubt eine frische `open()`-Operation. Ein wiederholter gleichzeitiger Close hängt sich an denselben Vorgang. **Sembast darf intern nach der nächsten Öffnung dieselbe Objektinstanz wiederverwenden**; entscheidend ist, dass die bisherige Session geschlossen und die neue Verbindung funktionsfähig ist.
 5. Wenn der DB-Abschluss oder die Lease-Freigabe fehlschlägt, wird das Konto für weitere Zugriffe **in diesem Prozess in Quarantäne** genommen. Keine automatische Neuöffnung, keine erzwungene Löschung, kein Austausch eines möglicherweise aktiven Verschlüsselungsschlüssels.
 
 Der Lock-Dateiname bleibt dauerhaft bestehen. Bei einem normal beendeten Prozess gibt das Betriebssystem auch ohne manuelles Löschen des Lock-Dateinamens die Dateisperre frei.
@@ -42,7 +42,7 @@ Alle persönlichen Cloud-Preview-, Sammlungs-, Objekt- und Outbox-Zähler-Provid
 
 ## Neue Regressionstests
 
-- `native_private_database_gate_test.dart`: Normaler Logout schließt den aktuellen DB-Handle, Wiederanmeldung öffnet eine **neue Instanz**; ein Close wartet auf laufende Open-Vorgänge, blockiert Zwischenöffnungen und ermöglicht erst danach einen neuen Zugriff.
+- `native_private_database_gate_test.dart`: Normaler Logout macht den aktuellen DB-Handle bis zur Wiederanmeldung unbrauchbar; erneutes Öffnen funktioniert (auch wenn Sembast dieselbe Dart-Objektinstanz intern erneut verwendet); ein Close wartet auf laufende Open-Vorgänge, blockiert Zwischenöffnungen und ermöglicht erst danach einen neuen Zugriff.
 - `private_account_lifecycle_test.dart`: Token-Refresh ohne Schließung; Logout und A→B→Logout mit sofortiger Cache-Invalidierung; schnell aufeinanderfolgende Auth-Events werden in korrekter Reihenfolge geschlossen; Fehler beim Schließen von A lassen die unabhängige Bereinigung von B zu.
 - `native_account_shutdown_disk_test.dart`: Wirkliche Sembast-Datei, vollständiger Close, erneute Öffnung und Erhaltung des Offline-Events samt unveränderter ID, Retry-Zähler und privatem Payload sowie des persönlichen Objektes. Weder DB noch Lock-Datei werden beim Abmelden gelöscht.
 - Alle bisherigen Recovery-, AES-GCM-, OS-Mehrprozess- und PostgreSQL-Vertragstests bleiben Bestandteil der CI.
