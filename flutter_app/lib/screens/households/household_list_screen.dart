@@ -87,6 +87,11 @@ class HouseholdListScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Haushalte'),
         actions: [
+          IconButton(
+            tooltip: 'Einstellungen – Darstellung',
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () => context.push('/settings/appearance'),
+          ),
           // Restore must be available BEFORE a personal v2 database is
           // opened. This navigation does not initialize a local store.
           if (const bool.fromEnvironment(

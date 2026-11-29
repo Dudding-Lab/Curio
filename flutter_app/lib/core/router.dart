@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:curio/screens/auth/login_screen.dart';
+import 'package:curio/core/appearance_screen.dart';
 import 'package:curio/screens/households/household_list_screen.dart';
 import 'package:curio/screens/collections/collections_list_screen.dart';
 import 'package:curio/features/konvuela/presentation/konvuela_home_screen.dart';
@@ -28,6 +29,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/settings/appearance',
+        builder: (context, state) {
+          final id = supabase.auth.currentUser?.id;
+          return id == null
+              ? const LoginScreen()
+              : AppearanceScreen(key: ValueKey(id), accountId: id);
+        },
+      ),
       GoRoute(
         path: '/konvuela',
         builder: (context, state) => const KonvuelaHomeScreen(),

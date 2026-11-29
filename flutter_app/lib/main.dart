@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:curio/core/router.dart';
 import 'package:curio/core/theme.dart';
+import 'package:curio/core/appearance_preferences.dart';
 import 'package:curio/features/konvuela/data/offline_factory.dart';
 import 'package:curio/features/konvuela/data/private_database_work_gate.dart';
 import 'package:curio/features/konvuela/data/private_account_lifecycle.dart';
@@ -73,11 +74,14 @@ class _CurioAppState extends ConsumerState<CurioApp> {
       }
     });
 
+    final accountId = ref.watch(authStateProvider).asData?.value.session?.user.id;
+    final appearance = ref.watch(appearanceProvider(accountId)).preferences;
     final router = ref.watch(routerProvider);
     return MaterialApp.router(
       title: 'Konvuela',
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.build(appearance.palette, Brightness.light),
+      darkTheme: AppTheme.build(appearance.palette, Brightness.dark),
+      themeMode: appearance.mode,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
     );
