@@ -92,10 +92,15 @@ class CollectionsListScreen extends ConsumerWidget {
                 title: Text(collection['name'] as String? ?? 'Unbenannt'),
                 subtitle: Text(collection['description'] as String? ?? ''),
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Sammlung ${collection['name']} ausgewählt')),
+                  final name = collection['name'] as String? ?? 'Sammlung';
+                  final uri = Uri(
+                    path: '/households/$householdId/collections/${collection['id']}/items',
+                    queryParameters: {
+                      if (householdName != null) 'name': householdName!,
+                      'collectionName': name,
+                    },
                   );
-                  // TODO: Navigation zu Items der Sammlung
+                  context.push(uri.toString());
                 },
               );
             },
