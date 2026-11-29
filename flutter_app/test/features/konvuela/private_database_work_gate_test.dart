@@ -5,10 +5,27 @@ import 'package:sembast/sembast.dart';
 import 'package:sembast/sembast_memory.dart';
 
 import 'package:curio/features/konvuela/data/local_konvuela_store.dart';
+import 'package:curio/features/konvuela/data/konvuela_sync_engine.dart';
 import 'package:curio/features/konvuela/data/offline_verified_item_edits.dart';
 import 'package:curio/features/konvuela/data/paged_personal_replica.dart';
 import 'package:curio/features/konvuela/data/personal_change_feed.dart';
 import 'package:curio/features/konvuela/data/private_database_work_gate.dart';
+
+class _DeferredReceiptTransport implements KonvuelaSyncTransport {
+  final entered = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<CreateSyncAcknowledgement> sendCreate(
+      Map<String, dynamic> event) async {
+    entered.complete();
+    await release.future;
+    return const CreateSyncAcknowledgement(
+      serverId: '88888888-8888-4888-8888-888888888888',
+      replayed: false,
+    );
+  }
+}
 
 void main() {
   test('drain waits for admitted DB write; rejects all newer writes',
@@ -56,6 +73,50 @@ void main() {
     expect(rows.single.value['state'], 'pending');
     expect(rows.single.value['payload'], containsPair(
         'title', 'Meine unsynchrone Sammlung'));
+    await reopened.close();
+  });
+
+  test('late server receipt after logout never deletes the offline outbox',
+      () async {
+    final factory = newDatabaseFactoryMemory();
+    final db = await factory.openDatabase('logout-mid-rpc');
+    final fence = PrivateDatabaseWorkGate();
+    final store = LocalKonvuelaStore(db, workGate: fence);
+    final localId = await store.saveVerifiedItem(
+      title: 'Offline vor Abmeldung',
+      description: 'Private Beschreibung',
+      standardCode: '',
+      attributes: const {},
+    );
+
+    final transport = _DeferredReceiptTransport();
+    final pendingSync = KonvuelaSyncEngine(
+      store: store,
+      transport: transport,
+    ).flushPending();
+    await transport.entered.future;
+    // The attempted event is persisted before the network request. Closing
+    // can proceed because only the network Future is still unresolved.
+    await fence.sealAndDrain();
+    await expectLater(store.pendingOperations(), throwsStateError);
+
+    transport.release.complete();
+    // The engine may report closure as an error; it must NEVER apply a late
+    // receipt to a closed local account or delete the pending event.
+    await expectLater(pendingSync, throwsStateError);
+    final rawEvent = await stringMapStoreFactory.store('sync_outbox')
+        .record(localId).get(db);
+    expect(rawEvent?['state'], 'pending');
+    expect(rawEvent?['attempts'], 1);
+    expect(rawEvent?['event_id'], localId);
+    await db.close();
+
+    final reopened = await factory.openDatabase('logout-mid-rpc');
+    final event = await stringMapStoreFactory.store('sync_outbox')
+        .record(localId).get(reopened);
+    expect(event?['state'], 'pending');
+    expect(event?['payload'], containsPair(
+      'description', 'Private Beschreibung'));
     await reopened.close();
   });
 
