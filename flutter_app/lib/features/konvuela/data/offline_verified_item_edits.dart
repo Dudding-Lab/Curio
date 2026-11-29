@@ -9,8 +9,10 @@ import 'local_konvuela_store.dart';
 /// supplies the original revision_token; no shared catalog data is cached.
 class OfflineVerifiedItemEdits {
   OfflineVerifiedItemEdits(LocalKonvuelaStore local)
-      : _db = local.internalDatabase;
+      : _local = local,
+        _db = local.internalDatabase;
 
+  final LocalKonvuelaStore _local;
   final Database _db;
 
   static final _cloud =
@@ -49,6 +51,7 @@ class OfflineVerifiedItemEdits {
   }
 
   Future<List<Map<String, dynamic>>> editableCloudItems() async {
+    return _local.withPrivateDatabase((_) async {
     final records = await _cloud.find(
       _db, finder: Finder(sortOrders: [SortOrder('server_id')]),
     );
@@ -58,9 +61,11 @@ class OfflineVerifiedItemEdits {
             _digest(row['revision_token']) &&
             row['attributes'] is Map)
         .toList();
+      });
   }
 
   Future<Map<String, dynamic>?> itemForEditing(String serverId) async {
+    return _local.withPrivateDatabase((_) async {
     if (!_uuid(serverId)) throw ArgumentError.value(serverId, 'serverId');
     final draft = await _drafts.record(serverId).get(_db);
     if (draft != null) return Map<String, dynamic>.from(draft);
@@ -70,22 +75,27 @@ class OfflineVerifiedItemEdits {
       return null;
     }
     return Map<String, dynamic>.from(cloud);
+      });
   }
 
   Future<List<Map<String, dynamic>>> localEdits() async {
+    return _local.withPrivateDatabase((_) async {
     final records = await _drafts.find(
       _db, finder: Finder(sortOrders: [SortOrder('verified_at', false)]),
     );
     return records.map((r) => Map<String, dynamic>.from(r.value)).toList();
+      });
   }
 
   Future<List<Map<String, dynamic>>> queuedEdits() async {
+    return _local.withPrivateDatabase((_) async {
     final rows = await _outbox.find(_db,
         finder: Finder(
           filter: Filter.equals('kind', 'verified_item_update'),
           sortOrders: [SortOrder('created_at'), SortOrder('event_id')],
         ));
     return rows.map((r) => Map<String, dynamic>.from(r.value)).toList();
+      });
   }
 
   /// Save is verification. Each event's payload and event_id stay immutable
@@ -98,6 +108,7 @@ class OfflineVerifiedItemEdits {
     required String description,
     required Map<String, dynamic> attributes,
   }) async {
+    return _local.withPrivateDatabase((_) async {
     if (!_uuid(serverId)) throw ArgumentError.value(serverId, 'serverId');
     final cleaned = _checkFields(title, description, attributes);
     final timestamp = DateTime.now().toUtc().toIso8601String();
@@ -180,6 +191,7 @@ class OfflineVerifiedItemEdits {
       });
     });
     return eventId;
+      });
   }
 
   /// Atomic outbox acknowledgement. The succeeding saved event only gains
@@ -189,6 +201,7 @@ class OfflineVerifiedItemEdits {
     required String serverId,
     required String revisionToken,
   }) async {
+    return _local.withPrivateDatabase((_) async {
     if (!_uuid(eventId) || !_uuid(serverId) || !_digest(revisionToken)) {
       throw const FormatException('Invalid verified edit acknowledgement');
     }
@@ -235,11 +248,13 @@ class OfflineVerifiedItemEdits {
       });
       await _outbox.record(eventId).delete(txn);
     });
+      });
   }
 
   /// A definite P0001 stale revision must NOT be blindly retried. Retain the
   /// complete local draft and event for comparison and manual resolution.
   Future<void> flagConflict(String eventId) async {
+    return _local.withPrivateDatabase((_) async {
     await _db.transaction((txn) async {
       final event = await _outbox.record(eventId).get(txn);
       if (event == null || event['kind'] != 'verified_item_update') return;
@@ -259,6 +274,7 @@ class OfflineVerifiedItemEdits {
         'conflicted_at': flaggedAt,
       });
     });
+      });
   }
 
   /// Resolve ONLY an authoritative P0001 conflict (not an unconfirmed
@@ -272,6 +288,7 @@ class OfflineVerifiedItemEdits {
     required String? expectedCloudRevision,
     required bool keepLocal,
   }) async {
+    return _local.withPrivateDatabase((_) async {
     if (!_uuid(serverId)) throw ArgumentError.value(serverId, 'serverId');
     if (!_digest(expectedCloudRevision)) {
       throw const FormatException('A current cloud revision is required');
@@ -377,17 +394,21 @@ class OfflineVerifiedItemEdits {
         'sync_state': 'pending_edit',
       });
     });
+      });
   }
 
   Future<List<Map<String, dynamic>>> archivedEdits() async {
+    return _local.withPrivateDatabase((_) async {
     final entries = await _history.find(_db,
         finder: Finder(sortOrders: [SortOrder('resolved_at', false)]));
     return entries.map((r) => Map<String, dynamic>.from(r.value)).toList();
+      });
   }
 
   /// A server-side delete or changed remote revision is visible as a review
   /// warning, but cannot erase a local edit or enqueue an overwrite.
   Future<List<Map<String, dynamic>>> reviewRequired() async {
+    return _local.withPrivateDatabase((_) async {
     final drafts = await localEdits();
     final conflicts = <Map<String, dynamic>>[];
     for (final draft in drafts) {
@@ -413,5 +434,6 @@ class OfflineVerifiedItemEdits {
       }
     }
     return conflicts;
+      });
   }
 }
