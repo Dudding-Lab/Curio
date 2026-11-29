@@ -63,6 +63,8 @@ jobs:
           channel: stable
           flutter-version: '3.50.1'
           cache: true
+      - name: Test Android privacy scaffold contract
+        run: python3 -m unittest discover -s tool -p 'test_bootstrap_platform_preview.py' -v
       - name: Bootstrap guarded Konvuela Android runner
         run: python3 tool/bootstrap_platform_preview.py android
       - name: Install Flutter packages
