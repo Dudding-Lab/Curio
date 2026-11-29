@@ -72,3 +72,8 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/idempotent_verified_edit_contract_test.sql
       - name: Verify concurrent same-event edit retry
         run: bash supabase/tests/idempotent_verified_edit_concurrency_test.sh
+
+      - name: Stage account appearance preferences in ephemeral database
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/proposed_migrations/20261129120000_konvuela_appearance_preferences.sql
+      - name: Test account isolation, per-field updates and lost-response replay
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/appearance_preferences_contract_test.sql
