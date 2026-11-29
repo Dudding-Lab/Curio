@@ -1,5 +1,24 @@
 import 'package:sembast/sembast.dart';
 import 'package:sembast_web/sembast_web.dart';
 
-Future<Database> openKonvuelaOfflineDatabase(String userId) =>
-    databaseFactoryWeb.openDatabase('konvuela_${userId}_v1');
+import 'encrypted_local_database.dart';
+
+const _encryptedLocalEnabled =
+    bool.fromEnvironment('KONVUELA_ENCRYPTED_LOCAL_DB_ENABLED',
+        defaultValue: false);
+
+Future<Database> openKonvuelaOfflineDatabase(String userId) {
+  final legacyPath = 'konvuela_${userId}_v1';
+  if (!_encryptedLocalEnabled) {
+    return databaseFactoryWeb.openDatabase(legacyPath);
+  }
+  // Encrypted IndexedDB records protect storage at rest but browser scripts
+  // in the same origin can access locally wrapped keys: NOT OS-backed storage.
+  return openEncryptedKonvuelaDatabase(
+    factory: databaseFactoryWeb,
+    legacyPath: legacyPath,
+    encryptedPath: 'konvuela_${userId}_v2',
+    accountId: userId,
+    vault: const PlatformKonvuelaKeyVault(),
+  );
+}
