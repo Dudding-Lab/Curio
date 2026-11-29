@@ -3,10 +3,24 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sembast/sembast.dart';
 import 'package:sembast/sembast_io.dart';
 
+import 'encrypted_local_database.dart';
+
+const _encryptedLocalEnabled =
+    bool.fromEnvironment('KONVUELA_ENCRYPTED_LOCAL_DB_ENABLED',
+        defaultValue: false);
+
 Future<Database> openKonvuelaOfflineDatabase(String userId) async {
   final directory = await getApplicationSupportDirectory();
   // userId is sourced from authenticated Supabase Auth UUID, not user input.
-  return databaseFactoryIo.openDatabase(
-    p.join(directory.path, 'konvuela_${userId}_v1.db'),
+  final legacyPath = p.join(directory.path, 'konvuela_${userId}_v1.db');
+  if (!_encryptedLocalEnabled) {
+    return databaseFactoryIo.openDatabase(legacyPath);
+  }
+  return openEncryptedKonvuelaDatabase(
+    factory: databaseFactoryIo,
+    legacyPath: legacyPath,
+    encryptedPath: p.join(directory.path, 'konvuela_${userId}_v2.db'),
+    accountId: userId,
+    vault: const PlatformKonvuelaKeyVault(),
   );
 }
