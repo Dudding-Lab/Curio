@@ -11,11 +11,14 @@ class PrivateAccountLifecycle {
     required this.initialAccountId,
     required this.closeAccount,
     required this.invalidatePrivateProviders,
+    this.beginRetirement,
   }) : _currentAccountId = initialAccountId;
 
   final String? initialAccountId;
   final Future<void> Function(String accountId) closeAccount;
   final void Function() invalidatePrivateProviders;
+  /// Synchronously seals a retiring account before any asynchronous DB work.
+  final void Function(String accountId)? beginRetirement;
 
   String? _currentAccountId;
   Future<void> _tail = Future<void>.value();
@@ -29,6 +32,7 @@ class PrivateAccountLifecycle {
 
     final retiring = _currentAccountId;
     _currentAccountId = accountId;
+    if (retiring != null) beginRetirement?.call(retiring);
     invalidatePrivateProviders();
 
     if (retiring == null) return _tail;
