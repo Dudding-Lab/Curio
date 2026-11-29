@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast.dart';
@@ -10,7 +11,73 @@ import 'package:curio/features/konvuela/data/native_private_database_gate_io.dar
 const _a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const _c = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-const _d = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const _d = 'dddddddd-dddd-4ddd-dddd-dddddddddddd';
+
+/// A separate Dart isolate has an independent static native gate registry.
+/// Its POSIX flock must still be excluded by the parent's OS descriptor.
+Future<void> _probeLeaseFromAnotherIsolate(List<Object> args) async {
+  final port = args[0] as SendPort;
+  final directory = args[1] as String;
+  final accountId = args[2] as String;
+  try {
+    final lease = await NativePrivateDatabaseLease.acquire(
+      directoryPath: directory,
+      accountId: accountId,
+    );
+    try {
+      port.send('acquired');
+    } finally {
+      await lease.release();
+    }
+  } on StateError {
+    port.send('blocked');
+  } catch (_) {
+    port.send('unexpected-error');
+  }
+}
+
+Future<void> _closeUnrelatedFileHandle(List<Object> args) async {
+  final port = args[0] as SendPort;
+  final path = args[1] as String;
+  try {
+    final anotherHandle = await File(path).open(mode: FileMode.append);
+    await anotherHandle.close();
+    port.send('closed');
+  } catch (_) {
+    port.send('unexpected-error');
+  }
+}
+
+Future<String> _runIsolateProbe(
+  String directory,
+  String accountId,
+) async {
+  final receive = ReceivePort();
+  final isolate = await Isolate.spawn<List<Object>>(
+    _probeLeaseFromAnotherIsolate,
+    <Object>[receive.sendPort, directory, accountId],
+  );
+  try {
+    return (await receive.first.timeout(const Duration(seconds: 15))) as String;
+  } finally {
+    isolate.kill(priority: Isolate.immediate);
+    receive.close();
+  }
+}
+
+Future<String> _runOtherHandleClose(String filename) async {
+  final receive = ReceivePort();
+  final isolate = await Isolate.spawn<List<Object>>(
+    _closeUnrelatedFileHandle,
+    <Object>[receive.sendPort, filename],
+  );
+  try {
+    return (await receive.first.timeout(const Duration(seconds: 15))) as String;
+  } finally {
+    isolate.kill(priority: Isolate.immediate);
+    receive.close();
+  }
+}
 
 void main() {
   test('OS lock refuses another PROCESS and releases when handle closes',
@@ -64,6 +131,42 @@ Future<void> main(List<String> args) async {
     expect(await tryOtherProcess(), 'acquired');
     // Never delete the access.lock inode to "unlock" an account.
     expect(await File(filename).exists(), isTrue);
+  });
+
+  test('same-process Dart isolates cannot acquire the same POSIX lease',
+      () async {
+    if (Platform.isWindows) return;
+    final root = await Directory.systemTemp
+        .createTemp('konvuela-isolate-flock-');
+    addTearDown(() => root.delete(recursive: true));
+
+    final lease = await NativePrivateDatabaseLease.acquire(
+      directoryPath: root.path,
+      accountId: _a,
+    );
+    try {
+      expect(await _runIsolateProbe(root.path, _a), 'blocked');
+      // Independent accounts still get their own stable OS leases.
+      expect(await _runIsolateProbe(root.path, _b), 'acquired');
+
+      // POSIX fcntl locks can vanish when an unrelated handle on the
+      // same inode is closed. The new descriptor-scoped flock survives.
+      final filename = NativePrivateDatabaseLease.lockPath(
+        directoryPath: root.path,
+        accountId: _a,
+      );
+      expect(await _runOtherHandleClose(filename), 'closed');
+      expect(await _runIsolateProbe(root.path, _a), 'blocked');
+    } finally {
+      await lease.release();
+    }
+
+    // No stale marker files or manual cleanup after a normal release.
+    expect(await _runIsolateProbe(root.path, _a), 'acquired');
+    expect(await File(NativePrivateDatabaseLease.lockPath(
+      directoryPath: root.path,
+      accountId: _a,
+    )).exists(), isTrue);
   });
 
   test('one isolate reuses same live Database and refuses restore',
