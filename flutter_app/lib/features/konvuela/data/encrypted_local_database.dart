@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sembast/sembast.dart';
 import 'package:sembast/utils/sembast_import_export.dart';
@@ -88,6 +89,14 @@ Future<Database> openEncryptedKonvuelaDatabase({
     throw const FormatException('Wrong protected database key length');
   }
 
+  // Independently attest the protected key even when an in-memory Sembast
+  // factory can reuse decrypted cached rows after a previous close. This MAC
+  // cannot be forged without the random 256-bit key and is not the key.
+  final keyProof = base64Encode((await Hmac.sha256().calculateMac(
+    utf8.encode('konvuela/private-db/v2/key-proof/$accountId'),
+    secretKey: SecretKey(keyBytes),
+  )).bytes);
+
   final codec = konvuelaEncryptedSembastCodec(
     keyBytes: keyBytes,
     accountId: accountId,
@@ -101,6 +110,7 @@ Future<Database> openEncryptedKonvuelaDatabase({
       final state = await marker.record('migration').get(db);
       if (state?['format'] != 'aes256gcm_v2' ||
           state?['account_id'] != accountId ||
+          state?['key_proof'] != keyProof ||
           state?['complete'] != true) {
         throw StateError('Encrypted database migration is incomplete');
       }
@@ -144,6 +154,7 @@ Future<Database> openEncryptedKonvuelaDatabase({
       await marker.record('migration').put(dst, {
         'format': 'aes256gcm_v2',
         'account_id': accountId,
+        'key_proof': keyProof,
         'complete': true,
         'source': 'v1',
         'migrated_at': DateTime.now().toUtc().toIso8601String(),
@@ -162,6 +173,7 @@ Future<Database> openEncryptedKonvuelaDatabase({
     await marker.record('migration').put(db, {
       'format': 'aes256gcm_v2',
       'account_id': accountId,
+      'key_proof': keyProof,
       'complete': true,
       'source': 'new',
     });
