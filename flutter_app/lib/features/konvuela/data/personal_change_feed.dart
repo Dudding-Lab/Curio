@@ -78,9 +78,11 @@ class PersonalChangeProgress {
 /// records, pending outbox operations, or the online-only global catalog.
 class PersonalChangeReplica {
   PersonalChangeReplica(LocalKonvuelaStore local)
-      : _db = local.internalDatabase,
+      : _local = local,
+        _db = local.internalDatabase,
         _bootstrap = PagedPersonalReplica(local);
 
+  final LocalKonvuelaStore _local;
   final Database _db;
   final PagedPersonalReplica _bootstrap;
 
@@ -90,12 +92,14 @@ class PersonalChangeReplica {
   static final _state = stringMapStoreFactory.store('personal_change_state');
 
   Future<PersonalChangeProgress> progress() async {
+    return _local.withPrivateDatabase((_) async {
     final state = await _state.record('cursor').get(_db);
     return PersonalChangeProgress(
       afterSeq: state?['after_seq'] as String? ?? '0',
       untilSeq: state?['until_seq'] as String?,
       active: state?['active'] == true,
     );
+      });
   }
 
   Future<void> applyWindow({
@@ -103,6 +107,7 @@ class PersonalChangeReplica {
     required String? requestedUntilSeq,
     required PersonalChangePage page,
   }) async {
+    return _local.withPrivateDatabase((_) async {
     final after = _sequence(requestedAfterSeq);
     final until = _sequence(page.untilSeq);
     final next = _sequence(page.nextSeq);
@@ -244,6 +249,7 @@ class PersonalChangeReplica {
         'last_page_at': now,
       });
     });
+      });
   }
 }
 
