@@ -57,8 +57,8 @@ def brand_android() -> None:
     # The debug runner has its own Internet permission, which is not enough.
     if 'android.permission.INTERNET' not in content:
         content = replace_once(
-            content, r"(<manifest\\b[^>]*>)",
-            r'\\1\n    <uses-permission android:name="android.permission.INTERNET"/>',
+            content, r"(<manifest\b[^>]*>)",
+            r'\1\n    <uses-permission android:name="android.permission.INTERNET"/>',
             path,
         )
     path.write_text(content)
@@ -80,7 +80,7 @@ def brand_web() -> None:
     text = replace_once(text, r"<title>[^<]*</title>", "<title>Konvuela</title>", index)
     text = re.sub(
         r'(<meta name="apple-mobile-web-app-title" content=")[^"]*(")',
-        r'\\1Konvuela\\2', text,
+        r'\1Konvuela\2', text,
     )
     index.write_text(text)
 
@@ -111,7 +111,7 @@ def main() -> int:
     if not (PROJECT / "pubspec.yaml").exists():
         raise RuntimeError("Expected existing Konvuela Flutter app")
     pubspec = (PROJECT / "pubspec.yaml").read_text()
-    if not re.search(r"(?m)^name:\\s+curio\\s*$", pubspec):
+    if not re.search(r"(?m)^name:\s+curio\s*$", pubspec):
         raise RuntimeError("Legacy Dart project name changed; update bootstrap intentionally")
     platform_folder = PROJECT / args.platform
     if platform_folder.exists():
