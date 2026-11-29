@@ -17,6 +17,7 @@ import plistlib
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 PROJECT = Path(__file__).resolve().parents[1]
 SUPPORTED = {
@@ -39,11 +40,70 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def replace_once(content: str, pattern: str, new: str, path: Path) -> str:
+def replace_once(content: str, pattern: str, new, path: Path) -> str:
     result, count = re.subn(pattern, new, content, count=1)
     if count != 1:
         raise RuntimeError(f"Unexpected Flutter template at {path.name}: {pattern}")
     return result
+
+
+# All app-private backup domains, including device-protected storage.
+ANDROID_BACKUP_DOMAINS = (
+    "root", "file", "database", "sharedpref", "external",
+    "device_root", "device_file", "device_database", "device_sharedpref",
+)
+ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
+ANDROID_BACKUP_ATTRIBUTES = {
+    "allowBackup": "false",
+    "fullBackupContent": "@xml/konvuela_backup_rules",
+    "dataExtractionRules": "@xml/konvuela_data_extraction_rules",
+}
+
+
+def harden_android_backup(path: Path) -> None:
+    # Fail rather than overwrite a conflicting template policy.
+    content = path.read_text()
+    application = ET.fromstring(content).find("application")
+    if application is None:
+        raise RuntimeError("Missing Android application element")
+    for attribute in ANDROID_BACKUP_ATTRIBUTES:
+        if ANDROID_NS + attribute in application.attrib:
+            raise RuntimeError(f"Existing Android backup attribute: {attribute}")
+
+    attributes = "".join(
+        f'\n        android:{name}="{value}"'
+        for name, value in ANDROID_BACKUP_ATTRIBUTES.items()
+    )
+    content = replace_once(
+        content, r"<application(?=\s|>)",
+        lambda match: match.group(0) + attributes, path,
+    )
+
+    def exclusions(parent: ET.Element) -> None:
+        for domain in ANDROID_BACKUP_DOMAINS:
+            ET.SubElement(parent, "exclude", {"domain": domain, "path": "."})
+
+    legacy = ET.Element("full-backup-content")
+    exclusions(legacy)
+    modern = ET.Element("data-extraction-rules")
+    exclusions(ET.SubElement(modern, "cloud-backup"))
+    exclusions(ET.SubElement(modern, "device-transfer"))
+
+    resource_dir = path.parent / "res/xml"
+    resource_dir.mkdir(parents=True, exist_ok=True)
+    documents = {
+        resource_dir / "konvuela_backup_rules.xml": legacy,
+        resource_dir / "konvuela_data_extraction_rules.xml": modern,
+    }
+    if any(resource.exists() for resource in documents):
+        raise RuntimeError("Refusing to overwrite existing Android backup rules")
+    for resource, root in documents.items():
+        ET.indent(root, space="    ")
+        with resource.open("xb") as output:
+            ET.ElementTree(root).write(
+                output, encoding="utf-8", xml_declaration=True,
+            )
+    path.write_text(content)
 
 
 def brand_android() -> None:
@@ -64,6 +124,7 @@ def brand_android() -> None:
     path.write_text(content)
     if content.count('android.permission.INTERNET') != 1:
         raise RuntimeError("Expected exactly one main-manifest Internet permission")
+    harden_android_backup(path)
 
 
 def brand_web() -> None:
