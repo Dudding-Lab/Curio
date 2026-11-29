@@ -1,0 +1,116 @@
+name: Konvuela platform preview builds (non-release)
+
+on:
+  pull_request:
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/flutter-platform-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: konvuela-platform-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview-web:
+    name: Build isolated Web preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Bootstrap guarded Konvuela Web runner
+        run: python3 tool/bootstrap_platform_preview.py web
+      - name: Install Flutter packages
+        run: flutter pub get
+      - name: Compile non-production Web build
+        run: |
+          flutter build web --release \
+            --dart-define=SUPABASE_URL=https://konvuela-preview.invalid \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_preview_only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: konvuela-web-preview-unconfigured
+          path: flutter_app/build/web/
+          if-no-files-found: error
+          retention-days: 5
+
+  preview-android:
+    name: Build isolated development-signed Android debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Test Android privacy scaffold contract
+        run: python3 -m unittest discover -s tool -p 'test_bootstrap_platform_preview.py' -v
+      - name: Bootstrap guarded Konvuela Android runner
+        run: python3 tool/bootstrap_platform_preview.py android
+      - name: Install Flutter packages
+        run: flutter pub get
+      - name: Compile non-production Android debug APK
+        run: |
+          flutter build apk --debug \
+            --dart-define=SUPABASE_URL=https://konvuela-preview.invalid \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_preview_only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: konvuela-android-debug-unconfigured
+          path: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 5
+
+  preview-ios:
+    name: Compile isolated iOS Simulator app (no signing)
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Verify Xcode and CocoaPods
+        run: |
+          xcodebuild -version
+          pod --version
+      - name: Bootstrap guarded Konvuela iOS runner
+        run: python3 tool/bootstrap_platform_preview.py ios
+      - name: Install Flutter packages
+        run: flutter pub get
+      - name: Compile non-production iOS Simulator app without signing
+        run: |
+          flutter build ios --simulator --debug --no-codesign \
+            --dart-define=SUPABASE_URL=https://konvuela-preview.invalid \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_preview_only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: konvuela-ios-simulator-unconfigured
+          path: flutter_app/build/ios/iphonesimulator/Runner.app/
+          if-no-files-found: error
+          retention-days: 5

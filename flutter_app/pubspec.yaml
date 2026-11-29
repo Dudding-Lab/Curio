@@ -4,7 +4,7 @@ publish_to: 'none'
 version: 0.1.0+1
 
 environment:
-  sdk: '>=3.2.0 <4.0.0'
+  sdk: '>=3.4.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -16,6 +16,17 @@ dependencies:
   freezed_annotation: ^2.4.1
   json_annotation: ^4.9.0
   intl: ^0.19.0
+  image_picker: ^1.1.2
+  sembast: ^3.8.6
+  sembast_web: ^2.4.4+1
+  path_provider: ^2.1.5
+  path: ^1.9.1
+  uuid: ^4.5.1
+  collection: ^1.19.1
+  cryptography: ^2.9.0
+  flutter_secure_storage: ^10.3.1
+  file_picker: ^10.3.10
+  ffi: ^2.1.4
 
 dev_dependencies:
   flutter_test:
