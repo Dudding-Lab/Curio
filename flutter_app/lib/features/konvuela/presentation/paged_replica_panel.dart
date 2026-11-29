@@ -8,6 +8,7 @@ import '../data/personal_change_feed.dart';
 import '../data/offline_verified_item_edits.dart';
 import '../data/verified_item_edit_sync.dart';
 import 'offline_item_edit_screen.dart';
+import 'private_item_version_comparison.dart';
 
 class _ReplicaDashboard {
   const _ReplicaDashboard({
@@ -300,6 +301,7 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
   void _showReview(Map<String, dynamic> review) {
     final local = review['local'] as Map?;
     final cloud = review['remote'] as Map?;
+    final differences = comparePrivateItemVersions(local, cloud);
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -321,6 +323,56 @@ class _PagedReplicaPanelState extends State<PagedReplicaPanel> {
                   : cloud?['title']?.toString() ?? 'Nicht verfügbar'),
               Text(cloud?['description']?.toString() ?? ''),
               const SizedBox(height: 12),
+              if (differences.isNotEmpty) ...[
+                const Text('Unterschiede der beiden Fassungen:',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                for (final difference in differences)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(difference.label,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Lokal',
+                                      style: TextStyle(fontSize: 12)),
+                                  SelectableText(difference.localValue),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Cloud',
+                                      style: TextStyle(fontSize: 12)),
+                                  SelectableText(difference.cloudValue),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 12),
+              const Text('Die Entscheidung übernimmt eine gesamte Fassung, '
+                  'nicht automatisch einzelne Attribute.'),
+              const SizedBox(height: 8),
               const Text('Keine Fassung wird automatisch verworfen. '
                   'Die Entscheidung erfordert einen bestätigten '
                   'Serverkonflikt und eine danach neu abgerufene Cloud-Kopie.'),
