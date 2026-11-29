@@ -64,6 +64,7 @@ class LocalKonvuelaStore {
     required String standardCode,
     required Map<String, dynamic> attributes,
   }) async {
+    return withPrivateDatabase((_) async {
     final cleaned = title.trim();
     if (cleaned.isEmpty || cleaned.length > 200) {
       throw ArgumentError.value(title, 'title', 'Title must be 1–200 characters');
@@ -96,6 +97,7 @@ class LocalKonvuelaStore {
       });
     });
     return localId;
+      });
   }
 
   /// An unsent local create has no remote revision yet. It can be revised
@@ -107,6 +109,7 @@ class LocalKonvuelaStore {
     required String description,
     required Map<String, dynamic> attributes,
   }) async {
+    return withPrivateDatabase((_) async {
     final cleaned = title.trim();
     if (cleaned.isEmpty || cleaned.length > 200 ||
         description.length > 5000) {
@@ -139,11 +142,13 @@ class LocalKonvuelaStore {
         'payload': updated,
       });
     });
+      });
   }
 
   /// Mark an event BEFORE any network call. A crash after this transaction
   /// leaves an immutable payload, even when the server reply was lost.
   Future<void> markSyncAttempt(String eventId) async {
+    return withPrivateDatabase((_) async {
     await _transaction((txn) async {
       final event = await _outbox.record(eventId).get(txn);
       if (event == null || event['state'] != 'pending') {
@@ -155,12 +160,14 @@ class LocalKonvuelaStore {
         'last_attempt_at': DateTime.now().toUtc().toIso8601String(),
       });
     });
+      });
   }
 
   Future<String> saveCollection({
     required String title,
     String description = '',
   }) async {
+    return withPrivateDatabase((_) async {
     final cleaned = title.trim();
     if (cleaned.isEmpty || cleaned.length > 200) {
       throw ArgumentError.value(title, 'title', 'Title must be 1–200 characters');
@@ -187,25 +194,31 @@ class LocalKonvuelaStore {
       });
     });
     return localId;
+      });
   }
 
   Future<List<Map<String, dynamic>>> listCollections() async {
+    return withPrivateDatabase((_) async {
     final snapshots = await _collections.find(
       _db,
       finder: Finder(sortOrders: [SortOrder('created_at', false)]),
     );
     return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
+      });
   }
 
   Future<List<Map<String, dynamic>>> listItems() async {
+    return withPrivateDatabase((_) async {
     final snapshots = await _items.find(
       _db,
       finder: Finder(sortOrders: [SortOrder('created_at', false)]),
     );
     return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
+      });
   }
 
   Future<List<Map<String, dynamic>>> pendingOperations() async {
+    return withPrivateDatabase((_) async {
     final snapshots = await _outbox.find(
       _db,
       finder: Finder(
@@ -214,6 +227,7 @@ class LocalKonvuelaStore {
       ),
     );
     return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
+      });
   }
 
   /// Atomically acknowledge the remote result after the idempotent RPC
@@ -223,6 +237,7 @@ class LocalKonvuelaStore {
     required String eventId,
     required String serverId,
   }) async {
+    return withPrivateDatabase((_) async {
     if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(serverId)) {
       throw ArgumentError.value(serverId, 'serverId', 'Expected UUID');
     }
@@ -255,10 +270,12 @@ class LocalKonvuelaStore {
       });
       await _outbox.record(eventId).delete(txn);
     });
+      });
   }
 
   /// Record a failed upload without deleting data or storing private errors.
   Future<void> recordSyncFailure(String eventId) async {
+    return withPrivateDatabase((_) async {
     await _transaction((txn) async {
       final event = await _outbox.record(eventId).get(txn);
       if (event == null) return;
@@ -267,6 +284,7 @@ class LocalKonvuelaStore {
         'last_failure_at': DateTime.now().toUtc().toIso8601String(),
       });
     });
+      });
   }
 
   /// Caches the first server page of authenticated, private records only.
@@ -278,6 +296,7 @@ class LocalKonvuelaStore {
     required List<Map<String, dynamic>> items,
     required List<Map<String, dynamic>> collections,
   }) async {
+    return withPrivateDatabase((_) async {
     if (items.length > 100 || collections.length > 100) {
       throw const FormatException('Unexpected cloud preview page size');
     }
@@ -298,6 +317,7 @@ class LocalKonvuelaStore {
             .put(txn, entry);
       }
     });
+      });
   }
 
   static Map<String, Object?> _validatedCloudSummary(
@@ -330,25 +350,30 @@ class LocalKonvuelaStore {
   }
 
   Future<List<Map<String, dynamic>>> cachedCloudItems() async {
+    return withPrivateDatabase((_) async {
     final records = await _cloudItems.find(
       _db,
       finder: Finder(sortOrders: [SortOrder('created_at', false)]),
     );
     return records.map((r) => Map<String, dynamic>.from(r.value)).toList();
+      });
   }
 
   Future<List<Map<String, dynamic>>> cachedCloudCollections() async {
+    return withPrivateDatabase((_) async {
     final records = await _cloudCollections.find(
       _db,
       finder: Finder(sortOrders: [SortOrder('created_at', false)]),
     );
     return records.map((r) => Map<String, dynamic>.from(r.value)).toList();
+      });
   }
 
   /// Only known, already-uploaded local records are compared. Remote RPCs
   /// currently omit detailed attributes, so this detects TITLE/DESCRIPTION
   /// discrepancies, not full editing conflicts. It never overwrites data.
   Future<List<Map<String, String>>> potentialCloudConflicts() async {
+    return withPrivateDatabase((_) async {
     final conflicts = <Map<String, String>>[];
     final cloudItems = await cachedCloudItems();
     final cloudCollections = await cachedCloudCollections();
@@ -385,10 +410,12 @@ class LocalKonvuelaStore {
     compare('item', localItems, cloudItems);
     compare('collection', localCollections, cloudCollections);
     return conflicts;
+      });
   }
 
   /// Retain template definitions for offline use; no global catalog is cached.
   Future<void> cacheTemplates(List<Map<String, dynamic>> templates) async {
+    return withPrivateDatabase((_) async {
     await _transaction((txn) async {
       for (final row in templates) {
         final code = row['code'];
@@ -396,10 +423,13 @@ class LocalKonvuelaStore {
         await _templates.record(code).put(txn, row);
       }
     });
+      });
   }
 
   Future<List<Map<String, dynamic>>> cachedTemplates() async {
+    return withPrivateDatabase((_) async {
     final snapshots = await _templates.find(_db);
     return snapshots.map((r) => Map<String, dynamic>.from(r.value)).toList();
+      });
   }
 }
