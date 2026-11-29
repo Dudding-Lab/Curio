@@ -2,6 +2,7 @@ import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
 
 import 'offline_factory.dart';
+import 'private_database_work_gate.dart';
 
 /// Durable device-local private collection data, scoped to the signed-in user.
 ///
@@ -10,9 +11,25 @@ import 'offline_factory.dart';
 /// WARNING: The outbox intentionally has no automatic uploader until an
 /// idempotent, authenticated server sync API is deployed and tested.
 class LocalKonvuelaStore {
-  LocalKonvuelaStore(this._db);
+  LocalKonvuelaStore(this._db, {PrivateDatabaseWorkGate? workGate})
+      : _workGate = workGate;
 
   final Database _db;
+  final PrivateDatabaseWorkGate? _workGate;
+
+  /// All local writes and reads initiated through this store join the same
+  /// per-account shutdown fence. Tests using an isolated in-memory Database
+  /// without a gate retain the previous direct access behavior.
+  Future<T> withPrivateDatabase<T>(
+    Future<T> Function(Database database) operation,
+  ) {
+    final gate = _workGate;
+    return gate == null ? operation(_db) : gate.run(() => operation(_db));
+  }
+
+  Future<T> _transaction<T>(
+    Future<T> Function(Transaction transaction) operation,
+  ) => withPrivateDatabase((database) => database.transaction(operation));
 
   /// The same per-account database backs the separate read-only cloud replica.
   /// Do not use it to bypass the transactional outbox for local writes.
@@ -31,7 +48,14 @@ class LocalKonvuelaStore {
     if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(userId)) {
       throw ArgumentError('A signed-in user UUID is required');
     }
-    return LocalKonvuelaStore(await openKonvuelaOfflineDatabase(userId));
+    // Capture the gate BEFORE asynchronous opening. If signout starts while
+    // the DB is opening, the captured gate will be sealed, never replaced.
+    final gate = PrivateDatabaseWorkRegistry.forAccount(userId);
+    final db = await openKonvuelaOfflineDatabase(userId);
+    if (gate.isSealed) {
+      throw StateError('Account changed while opening local database');
+    }
+    return LocalKonvuelaStore(db, workGate: gate);
   }
 
   Future<String> saveVerifiedItem({
@@ -59,7 +83,7 @@ class LocalKonvuelaStore {
       'created_at': timestamp,
       'sync_state': 'pending',
     };
-    await _db.transaction((txn) async {
+    await _transaction((txn) async {
       await _items.record(localId).put(txn, record);
       await _outbox.record(localId).put(txn, <String, Object?>{
         'event_id': localId,
@@ -89,7 +113,7 @@ class LocalKonvuelaStore {
       throw ArgumentError('Invalid item title or description');
     }
     final stamp = DateTime.now().toUtc().toIso8601String();
-    await _db.transaction((txn) async {
+    await _transaction((txn) async {
       final item = await _items.record(localId).get(txn);
       final event = await _outbox.record(localId).get(txn);
       if (item == null || event == null ||
@@ -120,7 +144,7 @@ class LocalKonvuelaStore {
   /// Mark an event BEFORE any network call. A crash after this transaction
   /// leaves an immutable payload, even when the server reply was lost.
   Future<void> markSyncAttempt(String eventId) async {
-    await _db.transaction((txn) async {
+    await _transaction((txn) async {
       final event = await _outbox.record(eventId).get(txn);
       if (event == null || event['state'] != 'pending') {
         throw StateError('Pending sync event missing');
@@ -150,7 +174,7 @@ class LocalKonvuelaStore {
       'created_at': timestamp,
       'sync_state': 'pending',
     };
-    await _db.transaction((txn) async {
+    await _transaction((txn) async {
       await _collections.record(localId).put(txn, record);
       await _outbox.record(localId).put(txn, <String, Object?>{
         'event_id': localId,
@@ -202,7 +226,7 @@ class LocalKonvuelaStore {
     if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(serverId)) {
       throw ArgumentError.value(serverId, 'serverId', 'Expected UUID');
     }
-    await _db.transaction((txn) async {
+    await _transaction((txn) async {
       final event = await _outbox.record(eventId).get(txn);
       if (event == null) return; // Already acknowledged.
       final recordId = event['record_id'];
@@ -235,7 +259,7 @@ class LocalKonvuelaStore {
 
   /// Record a failed upload without deleting data or storing private errors.
   Future<void> recordSyncFailure(String eventId) async {
-    await _db.transaction((txn) async {
+    await _transaction((txn) async {
       final event = await _outbox.record(eventId).get(txn);
       if (event == null) return;
       await _outbox.record(eventId).put(txn, {
@@ -264,7 +288,7 @@ class LocalKonvuelaStore {
     final preparedCollections = collections.map(
       (row) => _validatedCloudSummary(row, timestamp),
     ).toList();
-    await _db.transaction((txn) async {
+    await _transaction((txn) async {
       for (final entry in preparedItems) {
         await _cloudItems.record(entry['server_id']! as String).put(txn, entry);
       }
@@ -365,7 +389,7 @@ class LocalKonvuelaStore {
 
   /// Retain template definitions for offline use; no global catalog is cached.
   Future<void> cacheTemplates(List<Map<String, dynamic>> templates) async {
-    await _db.transaction((txn) async {
+    await _transaction((txn) async {
       for (final row in templates) {
         final code = row['code'];
         if (code is! String || code.isEmpty) continue;
