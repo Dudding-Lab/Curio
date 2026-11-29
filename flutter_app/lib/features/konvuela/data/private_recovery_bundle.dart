@@ -100,7 +100,9 @@ class PrivateRecoveryBundle {
   /// This is a rehearsal/inspection API only: an explicit device-to-device
   /// restore flow still needs new-key provisioning, fresh v2 metadata,
   /// controlled destination creation and real platform tests.
-  static Future<RecoveryBundleInspection> inspect({
+  /// Decrypts sensitive records ONLY in memory for verification or restore.
+  /// Callers must not persist this plaintext or expose it to UI/logs.
+  static Future<Map<String, Object?>> _readSnapshot({
     required List<int> bytes,
     required String accountId,
     required String recoveryPassphrase,
@@ -163,6 +165,19 @@ class PrivateRecoveryBundle {
       throw const FormatException('Recovery passphrase or bundle invalid');
     }
 
+    return snapshot;
+  }
+
+  static Future<RecoveryBundleInspection> inspect({
+    required List<int> bytes,
+    required String accountId,
+    required String recoveryPassphrase,
+  }) async {
+    final snapshot = await _readSnapshot(
+      bytes: bytes,
+      accountId: accountId,
+      recoveryPassphrase: recoveryPassphrase,
+    );
     final memory = newDatabaseFactoryMemory();
     final db = await importDatabase(
       snapshot, memory, 'isolated-recovery-inspection',
