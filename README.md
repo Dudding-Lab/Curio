@@ -70,3 +70,7 @@ flutter run \
 - Schema-Änderungen nur über Migrationen
 
 Siehe `docs/` für Details.
+
+## Konvuela – verbindliches Brand-Kit v1.1
+
+Konvuela ist der Produktname; das Repository behält den historischen Namen Curio. Das am 29. November 2026 freigegebene [Brand-Kit v1.1](branding/README.md) ist die verbindliche Grundlage für die visuelle Entwicklung. Verwende die originalen Logos und Icons sowie die zentralen [Design-Tokens](branding/tokens/design-tokens.json) und [Integrationsrichtlinien](branding/guidelines/theme-integration.md). Petrol ist die unveränderliche Markenfarbe und Standardpalette; Blau und Violett sind optionale UI-Paletten, jeweils in Hell und Dunkel. Die Ablage implementiert noch keine App-Themes oder Datenbankänderungen.
