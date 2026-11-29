@@ -1,0 +1,61 @@
+name: Recovered historical SQL prefix (disposable PostgreSQL)
+on:
+  pull_request:
+    paths:
+      - 'supabase/recovered_history/**'
+      - 'supabase/tools/verify_recovered_history.py'
+      - 'supabase/tests/recovered_history_prefix_*.sql'
+      - '.github/workflows/konvuela-recovered-history.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  history-prefix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: konvuela_history_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d konvuela_history_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: konvuela_history_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify original archived bytes
+        run: python3 supabase/tools/verify_recovered_history.py
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Initialize disposable Auth fixture
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/recovered_history_prefix_bootstrap.sql
+      - name: Replay explicitly reviewed contiguous prefix ONLY
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106052038_kovunela_additive_private_workspace_item_foundation.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106060542_kovunela_list_private_items.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106060553_kovunela_private_item_list_wrapper.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106062239_kovunela_restrict_create_rpc_to_authenticated.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106071440_kovunela_private_collections_membership_api.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106073640_kovunela_categories_templates_attributes_foundation.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106073653_kovunela_template_workspace_scope_guards.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106073723_kovunela_personal_taxonomy_typed_items_api.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/recovered_history/20261106073756_kovunela_fix_schema_validation_postgres17.sql
+      - name: Verify personal collection and typed item isolation
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/recovered_history_prefix_contract.sql
