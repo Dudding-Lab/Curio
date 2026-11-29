@@ -5,6 +5,7 @@ on:
     paths:
       - 'flutter_app/**'
       - '.github/workflows/flutter-validation.yml'
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -25,7 +26,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.1'
           cache: true
+      - name: Prepare verified Inter fonts
+        run: python3 tool/prepare_inter_fonts.py
       - name: Install Flutter dependencies
         run: flutter pub get
       - name: Dart/Flutter static analysis

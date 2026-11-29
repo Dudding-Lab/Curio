@@ -2,6 +2,29 @@ import 'package:flutter/material.dart';
 
 enum BrandPalette { petrol, blue, violet }
 
+abstract final class BrandSpacing {
+  static const xs = 4.0;
+  static const sm = 8.0;
+  static const md = 12.0;
+  static const lg = 16.0;
+  static const xl = 24.0;
+  static const xxl = 32.0;
+  static const xxxl = 48.0;
+}
+
+abstract final class BrandRadius {
+  static const sm = 8.0;
+  static const md = 12.0;
+  static const lg = 16.0;
+  static const xl = 24.0;
+}
+
+abstract final class BrandMotion {
+  static const fast = Duration(milliseconds: 120);
+  static const normal = Duration(milliseconds: 200);
+  static const slow = Duration(milliseconds: 300);
+}
+
 // Generated from branding/tokens/design-tokens.json v1.1.0.
 // The contract test detects changes to the original token source.
 const brandColors = <(BrandPalette, Brightness), Map<String, Color>>{
@@ -138,7 +161,10 @@ class AppTheme {
     );
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: 'Inter',
       colorScheme: scheme,
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       scaffoldBackgroundColor: role('background'),
       appBarTheme: AppBarTheme(
         centerTitle: true,
@@ -147,15 +173,15 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(BrandRadius.md),
           borderSide: BorderSide(color: role('border')),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(BrandRadius.md),
           borderSide: BorderSide(color: role('border')),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(BrandRadius.md),
           borderSide: BorderSide(color: role('focus'), width: 2),
         ),
       ),
@@ -163,27 +189,77 @@ class AppTheme {
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 48),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(BrandRadius.md),
           ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: role('primary'),
+          minimumSize: const Size(48, 48),
+          side: BorderSide(color: role('border')),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BrandRadius.md),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: role('primary'),
+          minimumSize: const Size(48, 48),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: role('surface'),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BrandRadius.xl),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: role('surface'),
+        indicatorColor: role('surfaceSubtle'),
+        labelTextStyle: WidgetStatePropertyAll(
+          TextStyle(color: role('text'), fontSize: 12, fontWeight: FontWeight.w500),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: role('primary'),
+        foregroundColor: role('onPrimary'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BrandRadius.lg),
         ),
       ),
       cardTheme: CardThemeData(
         color: role('surface'),
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(BrandRadius.lg),
         ),
       ),
     );
-    // Inter is approved but not bundled by the source kit. Use the platform
-    // system font until an approved licensed font file is supplied.
+    final text = base.textTheme;
+    TextStyle? style(TextStyle? original, double size, FontWeight weight,
+        {bool heading = false}) => original?.copyWith(
+          fontSize: size, fontWeight: weight, height: heading ? 1.2 : 1.5,
+        );
     return base.copyWith(
-      textTheme: base.textTheme.copyWith(
-        bodyLarge: base.textTheme.bodyLarge?.copyWith(fontSize: 16, height: 1.5),
-        bodyMedium: base.textTheme.bodyMedium?.copyWith(fontSize: 16, height: 1.5),
-        bodySmall: base.textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.5),
-        titleLarge: base.textTheme.titleLarge?.copyWith(fontSize: 20, height: 1.2),
-        headlineMedium: base.textTheme.headlineMedium?.copyWith(fontSize: 28, height: 1.2),
-        displaySmall: base.textTheme.displaySmall?.copyWith(fontSize: 36, height: 1.2),
+      textTheme: text.copyWith(
+        displayLarge: style(text.displayLarge, 36, FontWeight.w700, heading: true),
+        displayMedium: style(text.displayMedium, 36, FontWeight.w700, heading: true),
+        displaySmall: style(text.displaySmall, 36, FontWeight.w700, heading: true),
+        headlineLarge: style(text.headlineLarge, 28, FontWeight.w600, heading: true),
+        headlineMedium: style(text.headlineMedium, 28, FontWeight.w600, heading: true),
+        headlineSmall: style(text.headlineSmall, 28, FontWeight.w600, heading: true),
+        titleLarge: style(text.titleLarge, 20, FontWeight.w600, heading: true),
+        titleMedium: style(text.titleMedium, 16, FontWeight.w600),
+        titleSmall: style(text.titleSmall, 14, FontWeight.w500),
+        bodyLarge: style(text.bodyLarge, 16, FontWeight.w400),
+        bodyMedium: style(text.bodyMedium, 16, FontWeight.w400),
+        bodySmall: style(text.bodySmall, 14, FontWeight.w400),
+        labelLarge: style(text.labelLarge, 14, FontWeight.w600),
+        labelMedium: style(text.labelMedium, 12, FontWeight.w500),
+        labelSmall: style(text.labelSmall, 12, FontWeight.w500),
       ),
     );
   }

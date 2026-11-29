@@ -41,6 +41,10 @@ Python 3 und für iOS zusätzlich macOS mit Xcode/CocoaPods.
 git clone https://github.com/Dudding-Lab/Curio.git
 cd Curio/flutter_app
 
+# Pin and verify the original Inter font binaries and OFL license once.
+# Subsequent preparations use the verified local files without networking.
+python3 tool/prepare_inter_fonts.py
+
 # Generiert bei Bedarf den noch nicht dauerhaft eingecheckten nativen Runner
 # mit Konvuela-App-Namen, ohne bestehenden App-Code zu überschreiben:
 python3 tool/bootstrap_platform_preview.py android

@@ -32,6 +32,27 @@ void main() {
     }
   });
 
+  test('all six themes use Inter typography and brand layout tokens', () async {
+    for (final palette in BrandPalette.values) {
+      for (final mode in Brightness.values) {
+        final theme = AppTheme.build(palette, mode);
+        expect(theme.textTheme.bodyMedium?.fontFamily, 'Inter');
+        expect(theme.textTheme.bodyMedium?.fontSize, 16);
+        expect(theme.textTheme.bodyMedium?.height, 1.5);
+        expect(theme.textTheme.titleLarge?.fontWeight, FontWeight.w600);
+        expect(theme.textTheme.headlineMedium?.fontSize, 28);
+        expect(theme.textTheme.displayLarge?.fontSize, 36);
+        expect(theme.materialTapTargetSize, MaterialTapTargetSize.padded);
+      }
+    }
+    final license = await rootBundle.loadString('fonts/inter/OFL.txt');
+    expect(license, contains('SIL OPEN FONT LICENSE'));
+    for (final name in ['Inter-Regular.ttf', 'Inter-Italic.ttf']) {
+      expect((await rootBundle.load('fonts/inter/$name')).lengthInBytes,
+          greaterThan(0));
+    }
+  });
+
   test('original logos are packaged', () async {
     for (final mode in ['light', 'dark']) {
       final bytes = await rootBundle.load(

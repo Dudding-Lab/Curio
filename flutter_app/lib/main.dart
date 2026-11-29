@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:curio/core/router.dart';
@@ -13,6 +15,11 @@ import 'package:curio/features/konvuela/presentation/konvuela_home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+      const ['Inter'], await rootBundle.loadString('fonts/inter/OFL.txt'),
+    );
+  });
 
   await Supabase.initialize(
     url: const String.fromEnvironment('SUPABASE_URL'),
@@ -82,6 +89,8 @@ class _CurioAppState extends ConsumerState<CurioApp> {
       theme: AppTheme.build(appearance.palette, Brightness.light),
       darkTheme: AppTheme.build(appearance.palette, Brightness.dark),
       themeMode: appearance.mode,
+      themeAnimationDuration: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations
+          ? Duration.zero : BrandMotion.normal,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
     );
