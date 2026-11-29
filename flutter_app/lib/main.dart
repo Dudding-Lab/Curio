@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:curio/core/router.dart';
 import 'package:curio/core/theme.dart';
 import 'package:curio/features/konvuela/data/offline_factory.dart';
+import 'package:curio/features/konvuela/data/private_database_work_gate.dart';
 import 'package:curio/features/konvuela/data/private_account_lifecycle.dart';
 import 'package:curio/features/konvuela/presentation/konvuela_home_screen.dart';
 
@@ -37,6 +38,13 @@ class _CurioAppState extends ConsumerState<CurioApp> {
     _lifecycle = PrivateAccountLifecycle(
       initialAccountId: Supabase.instance.client.auth.currentUser?.id,
       closeAccount: closeKonvuelaOfflineDatabase,
+      beginRetirement: (accountId) {
+        // Admission closes synchronously on auth change, not in a later
+        // microtask after provider invalidation or a queued close call.
+        unawaited(
+          PrivateDatabaseWorkRegistry.forAccount(accountId).sealAndDrain(),
+        );
+      },
       invalidatePrivateProviders: () {
         if (!mounted) return;
         // Invalidate all account-scoped snapshots before the old DB closes.
