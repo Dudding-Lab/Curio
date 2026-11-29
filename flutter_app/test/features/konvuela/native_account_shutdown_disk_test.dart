@@ -40,14 +40,18 @@ void main() {
       accountId: _account,
     );
     expect(await File(databasePath).exists(), isTrue);
+    await expectLater(
+      outbox.record('closed-write').put(beforeLogout, {'state': 'pending'}),
+      throwsA(isA<Exception>()),
+    );
 
-    // A fresh app session must reopen from disk, not return the old handle.
+    // A fresh app session must be able to operate on the persisted database.
+    // Sembast may reuse the Dart object identity when reopening.
     final afterLogin = await NativePrivateDatabaseGate.open(
       directoryPath: root.path,
       accountId: _account,
       openDatabase: () => databaseFactoryIo.openDatabase(databasePath),
     );
-    expect(identical(beforeLogout, afterLogin), isFalse);
     expect((await outbox.record('offline-uuid').get(afterLogin))?['attempts'], 4);
     expect((await outbox.record('offline-uuid').get(afterLogin))?['payload'],
         {'description': 'Private unsent content'});
