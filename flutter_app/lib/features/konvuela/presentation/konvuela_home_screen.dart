@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/konvuela_repository.dart';
 import '../data/local_konvuela_store.dart';
+import '../data/offline_factory.dart';
 import '../data/konvuela_sync_engine.dart';
 import '../data/cloud_preview_service.dart';
 import 'item_capture_screen.dart';
@@ -19,7 +20,20 @@ final konvuelaRepositoryProvider = Provider<KonvuelaRepository>(
 // accounts from accidentally reusing another user's local store.
 final localKonvuelaStoreProvider =
     FutureProvider.family<LocalKonvuelaStore, String>(
-  (ref, userId) => LocalKonvuelaStore.openForUser(userId),
+  (ref, userId) async {
+    final auth = Supabase.instance.client.auth;
+    if (auth.currentUser?.id != userId) {
+      throw StateError('Local data cannot be opened for another account');
+    }
+    final store = await LocalKonvuelaStore.openForUser(userId);
+    if (auth.currentUser?.id != userId) {
+      // A sign-out during an asynchronous open must not publish the old
+      // private DB into the new account's Riverpod provider cache.
+      await closeKonvuelaOfflineDatabase(userId);
+      throw StateError('Account changed while opening local data');
+    }
+    return store;
+  },
 );
 
 final localPersonalItemsProvider =
