@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-from bootstrap_platform_preview import harden_android_backup
+from bootstrap_platform_preview import (
+    harden_android_backup, protected_snapshot, verify_protected_snapshot,
+)
 
 
 NS = "{http://schemas.android.com/apk/res/android}"
@@ -83,6 +85,46 @@ class AndroidBackupContract(unittest.TestCase):
         self.assertEqual(existing.read_text(), "existing")
         self.assertEqual(self.manifest.read_text(), MANIFEST)
         self.assertFalse((self.resources / "konvuela_backup_rules.xml").exists())
+
+
+class ProtectedSourceContract(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.project = Path(temp.name)
+        self.files = {
+            "pubspec.yaml": "name: curio",
+            "lib/core/theme.dart": "existing theme",
+            "lib/main.dart": "existing app",
+            "assets/brand/logo.svg": "<svg/>",
+            "fonts/brand-font.woff2": "test fixture only",
+            "test/widget_test.dart": "existing test",
+            "tool/__pycache__/test.pyc": "ignored cache",
+        }
+        for name, content in self.files.items():
+            target = self.project / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+
+    def test_snapshot_protects_existing_visual_assets(self):
+        before = protected_snapshot(self.project)
+        self.assertEqual(set(before), set(self.files) -
+                         {"tool/__pycache__/test.pyc"})
+        (self.project / "android").mkdir()
+        (self.project / "android/AndroidManifest.xml").write_text("new runner")
+        verify_protected_snapshot(self.project, before)
+
+    def test_changed_theme_fails(self):
+        before = protected_snapshot(self.project)
+        (self.project / "lib/core/theme.dart").write_text("unapproved change")
+        with self.assertRaisesRegex(RuntimeError, "lib/core/theme.dart"):
+            verify_protected_snapshot(self.project, before)
+
+    def test_missing_logo_fails(self):
+        before = protected_snapshot(self.project)
+        (self.project / "assets/brand/logo.svg").unlink()
+        with self.assertRaisesRegex(RuntimeError, "assets/brand/logo.svg"):
+            verify_protected_snapshot(self.project, before)
 
 
 if __name__ == "__main__":
