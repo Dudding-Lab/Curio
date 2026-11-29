@@ -33,7 +33,7 @@ Der ausschließlich online bereitgestellte globale Konvuela-Katalog wird nicht B
 5. Verweigerung des Imports auf ein Gerät mit existierender v1-Datenbank, wobei bereits wartende Offline-Aufträge erhalten bleiben.
 6. Falsche Passphrase oder beschädigtes Ciphertext: weder Ziel-Datenbank noch Geräteschlüssel werden angelegt.
 
-Die früheren Tests aus Phase 14/15 für den AES-GCM-Datenbankcodec, beschädigte lokale Datensätze, abhandengekommene Schlüssel und den unabhängigen Recovery-Archiv-Roundtrip bleiben bestehen.
+`private_recovery_disk_io_test.dart` erweitert die Prüfung auf **echte Sembast-Dateien im temporären Dateisystem**. Der Test kontrolliert, dass private Objekttexte weder in der ursprünglichen verschlüsselten Datenbankdatei noch in der wiederhergestellten Datei im Klartext auftauchen, und dass ein ausstehender Upload mit derselben Ereignis-ID nach erneutem Öffnen der neuen Datei erhalten bleibt. Dies ist ein Dart/IO-Test, kein Test einer installierten Android-/iOS-App.\n\nDie früheren Tests aus Phase 14/15 für den AES-GCM-Datenbankcodec, beschädigte lokale Datensätze, abhandengekommene Schlüssel und den unabhängigen Recovery-Archiv-Roundtrip bleiben bestehen.
 
 ## Freigabegrenzen
 
