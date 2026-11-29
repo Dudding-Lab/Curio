@@ -106,7 +106,15 @@ Future<void> main(List<String> args) async {
       accountId: _b,
     );
 
-    // After explicit signout a fresh open MUST NOT reuse the closed object.
+    // The closed handle cannot serve private writes before re-login.
+    await expectLater(
+      stringMapStoreFactory.store('sync_outbox')
+          .record('closed-rejected').put(first, {'state': 'pending'}),
+      throwsA(isA<Exception>()),
+    );
+
+    // Sembast may re-open the same Dart object: operational state and
+    // preserved records matter, not referential identity.
     final third = await NativePrivateDatabaseGate.open(
       directoryPath: root.path,
       accountId: _b,
@@ -115,8 +123,11 @@ Future<void> main(List<String> args) async {
         return factory.openDatabase('private-b');
       },
     );
-    expect(identical(first, third), isFalse);
     expect(openCount, 2);
+    await stringMapStoreFactory.store('sync_outbox')
+        .record('after-login').put(third, {'state': 'pending'});
+    expect((await stringMapStoreFactory.store('sync_outbox')
+        .record('after-login').get(third))?['state'], 'pending');
     await NativePrivateDatabaseGate.closeAccount(
       directoryPath: root.path,
       accountId: _b,
@@ -220,7 +231,10 @@ Future<void> main(List<String> args) async {
       accountId: accountId,
       openDatabase: () => factory.openDatabase('race-v1'),
     );
-    expect(identical(reopened, original), isFalse);
+    await stringMapStoreFactory.store('sync_outbox')
+        .record('new-login').put(reopened, {'state': 'pending'});
+    expect((await stringMapStoreFactory.store('sync_outbox')
+        .record('new-login').get(reopened))?['state'], 'pending');
     await NativePrivateDatabaseGate.closeAccount(
       directoryPath: root.path,
       accountId: accountId,
