@@ -49,7 +49,7 @@ Die jetzige `inspect`-Funktion beweist einen vollständigen **isolierten** Daten
 - eine nach dem Export tatsächlich abgeschlossene Dateischreibung mit read-back und authentifiziertem Reimport aus **genau dieser gespeicherten Datei**;
 - explizite Eingabe der Recovery-Passphrase, sicheren neuen v2-Geräteschlüssel und Umstellung des mitgesicherten alten v2-Markers;
 - niemals Überschreiben einer vorhandenen Gerätedatenbank ohne separate Nutzerentscheidung, Backup-Vergleich und kontrollierten Wiederherstellungsplan;
-- Schutz vor zwei App-Instanzen/Tabs, die während der Sicherung/Migration neue Offline-Aufträge schreiben;
+- Schutz vor zwei App-Instanzen/Tabs, die während der Sicherung/Migration neue Offline-Aufträge schreiben; der v1→v2-Umstellungsweg prüft jetzt nach der Kopie ein zweites Mal, ob der komplette v1-Snapshot inzwischen verändert wurde, und verweigert dann den Fertigstellungsmarker, aber dies ersetzt **keine** Cross-Process-/Browser-Tab-Sperre;
 - tests mit echten Android-/iOS-Installationen, Web-IndexedDB, App-Neustart, Gerätewechsel, Browser-Datenspeicherung und beschädigten Dateien;
 - dokumentierte Aufbewahrungs- und Datenschutzregel für alte `v1`-Daten und auf dem Gerät zurückbleibende temporäre Kopien.
 
