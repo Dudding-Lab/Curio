@@ -20,6 +20,8 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+from konvuela_splash import apply_splash
+
 PROJECT = Path(__file__).resolve().parents[1]
 BRANDING = PROJECT.parent / 'branding'
 SUPPORTED = {
@@ -272,6 +274,7 @@ def main() -> int:
         "web": brand_web,
     }[args.platform]()
     apply_approved_icons(args.platform)
+    apply_splash(PROJECT, BRANDING, args.platform)
     verify_protected_snapshot(PROJECT, before)
     print(
         f"Konvuela {args.platform} preview scaffold generated; "
