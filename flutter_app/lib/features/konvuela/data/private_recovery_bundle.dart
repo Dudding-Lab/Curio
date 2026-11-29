@@ -83,6 +83,15 @@ class PrivateRecoveryBundle {
       aad: _aad(accountId, encodedSalt),
     );
 
+    // A backup produced while other code is writing to the same database
+    // cannot be marked verified: preserve the caller's current data and ask
+    // for a new snapshot. This does NOT replace cross-tab/process locking.
+    final afterEncryption = await exportDatabase(encryptedDatabase);
+    if (!const DeepCollectionEquality()
+        .equals(exported, afterEncryption)) {
+      throw StateError('Personal offline data changed during backup');
+    }
+
     // Only authenticated ciphertext and nonsensitive envelope fields escape.
     return Uint8List.fromList(utf8.encode(jsonEncode({
       'version': formatVersion,
