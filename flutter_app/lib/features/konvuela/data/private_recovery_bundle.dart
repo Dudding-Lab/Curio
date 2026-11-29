@@ -8,6 +8,9 @@ import 'package:sembast/sembast.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:sembast/utils/sembast_import_export.dart';
 
+import 'encrypted_local_database.dart';
+import 'encrypted_sembast_codec.dart';
+
 /// In-memory backup format, NOT a file picker or an automatic upload.
 ///
 /// The caller must explicitly place the resulting bytes in user-approved
@@ -92,6 +95,117 @@ class PrivateRecoveryBundle {
       'mac': base64Encode(box.mac.bytes),
       'ciphertext': base64Encode(box.cipherText),
     })));
+  }
+
+  /// Restore on a FRESH DEVICE/PROFILE only, never over an existing database.
+  ///
+  /// After authenticated archive decoding and an isolated complete roundtrip,
+  /// import the snapshot into a NEW AES-GCM database with a NEW independent
+  /// device key. Replace the old restored key-proof marker only AFTER all
+  /// private stores (including outbox receipts) match the source snapshot.
+  ///
+  /// This deliberately refuses any existing legacy/v2 database or key,
+  /// because overwriting a possibly unsynchronized offline state loses data.
+  /// No file is deleted after failures; an incomplete destination needs
+  /// an explicitly reviewed recovery process.
+  static Future<Database> restoreToEmptyDevice({
+    required List<int> bytes,
+    required String accountId,
+    required String recoveryPassphrase,
+    required DatabaseFactory factory,
+    required String legacyPath,
+    required String encryptedPath,
+    required KonvuelaKeyVault vault,
+  }) async {
+    if (!_validAccount(accountId) ||
+        legacyPath.isEmpty ||
+        encryptedPath.isEmpty ||
+        legacyPath == encryptedPath) {
+      throw ArgumentError('An empty, distinct legacy/encrypted destination is required');
+    }
+    if (await factory.databaseExists(legacyPath) ||
+        await factory.databaseExists(encryptedPath) ||
+        await vault.read(accountId) != null) {
+      throw StateError('Destination is not empty; existing private data may not be overwritten');
+    }
+
+    // The isolated rehearsal checks both exact serialized data equality and
+    // the account-bound completed-v2 marker before the real target is touched.
+    await inspect(
+      bytes: bytes,
+      accountId: accountId,
+      recoveryPassphrase: recoveryPassphrase,
+    );
+    final snapshot = await _readSnapshot(
+      bytes: bytes,
+      accountId: accountId,
+      recoveryPassphrase: recoveryPassphrase,
+    );
+    // A second occupancy check prevents an accidental restore if another
+    // application route populated the target during archive decryption.
+    // Cross-process locking is still required before production activation.
+    if (await factory.databaseExists(legacyPath) ||
+        await factory.databaseExists(encryptedPath) ||
+        await vault.read(accountId) != null) {
+      throw StateError('Destination changed during recovery');
+    }
+
+    final random = Random.secure();
+    final newKey = List<int>.generate(32, (_) => random.nextInt(256));
+    final encodedKey = base64Encode(newKey);
+    final keyProof = base64Encode((await Hmac.sha256().calculateMac(
+      utf8.encode('konvuela/private-db/v2/key-proof/$accountId'),
+      secretKey: SecretKey(newKey),
+    )).bytes);
+    await vault.write(accountId, encodedKey);
+    if (await vault.read(accountId) != encodedKey) {
+      throw StateError('New device key could not be persisted');
+    }
+    Database? imported;
+    try {
+      if (await factory.databaseExists(legacyPath) ||
+          await factory.databaseExists(encryptedPath)) {
+        throw StateError('Existing database appeared during restore');
+      }
+      imported = await importDatabase(
+        snapshot,
+        factory,
+        encryptedPath,
+        codec: konvuelaEncryptedSembastCodec(
+          keyBytes: newKey,
+          accountId: accountId,
+        ),
+      );
+      final copy = await exportDatabase(imported);
+      if (!const DeepCollectionEquality().equals(snapshot, copy)) {
+        throw StateError('Restored database does not match encrypted archive');
+      }
+
+      // Restoring the OLD marker would make the new device key invalid.
+      // This is written ONLY after all private stores have been verified.
+      await _marker.record('migration').put(imported, {
+        'format': 'aes256gcm_v2',
+        'account_id': accountId,
+        'key_proof': keyProof,
+        'complete': true,
+        'source': 'recovery',
+        'restored_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      await imported.close();
+      imported = null;
+      return await openEncryptedKonvuelaDatabase(
+        factory: factory,
+        legacyPath: legacyPath,
+        encryptedPath: encryptedPath,
+        accountId: accountId,
+        vault: vault,
+      );
+    } catch (_) {
+      if (imported != null) await imported.close();
+      // Never remove a potentially partial database, the key, or any other
+      // existing data. The failed target is intentionally fail-closed.
+      rethrow;
+    }
   }
 
   /// Verify by DECRYPTING and restoring to a NEW in-memory database; it does
