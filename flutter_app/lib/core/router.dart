@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:curio/screens/auth/login_screen.dart';
 import 'package:curio/screens/households/household_list_screen.dart';
 import 'package:curio/screens/collections/collections_list_screen.dart';
+import 'package:curio/screens/items/collection_items_screen.dart';
 
 final supabase = Supabase.instance.client;
 
@@ -44,6 +45,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                 householdName: householdName,
               );
             },
+            routes: [
+              GoRoute(
+                path: ':collectionId/items',
+                builder: (context, state) => CollectionItemsScreen(
+                  householdId: state.pathParameters['householdId']!,
+                  collectionId: state.pathParameters['collectionId']!,
+                  collectionName: state.uri.queryParameters['collectionName'],
+                ),
+              ),
+            ],
           ),
         ],
       ),
